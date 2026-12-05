@@ -1,0 +1,12 @@
+# Secrets & runtime data — never commit
+config/*
+!config/config.example.json
+!config/.gitkeep
+*.env
+.env*
+
+# OS / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/

@@ -1,0 +1,20 @@
+{
+  "cronSchedule": "5 18,23 * * *",
+  "runOnStartup": true,
+  "logLevel": "info",
+  "webPortalConfig": {
+    "baseUrl": "http://localhost:3000"
+  },
+  "accounts": [
+    {
+      "email": "you@example.com"
+    }
+  ],
+  "notifiers": [
+    {
+      "type": "telegram",
+      "token": "123456789:REPLACE_WITH_BOTFATHER_TOKEN",
+      "chatId": "REPLACE_WITH_CHAT_ID"
+    }
+  ]
+}

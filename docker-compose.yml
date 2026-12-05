@@ -1,0 +1,19 @@
+# Epic Games free-game claimer — local orchestration
+# Upstream: https://github.com/claabs/epicgames-freegames-node
+services:
+  epicgames-freegames:
+    image: ghcr.io/claabs/epicgames-freegames-node:v6.0.0
+    container_name: epic-free-games
+    ports:
+      - "127.0.0.1:3000:3000"   # login/captcha web portal, local only
+    volumes:
+      - ./config:/usr/app/config  # config.json + browser profile (git-ignored)
+    environment:
+      - TZ=Europe/Istanbul
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    init: true
+    ipc: host
+    restart: unless-stopped
