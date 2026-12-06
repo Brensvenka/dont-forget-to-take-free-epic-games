@@ -14,13 +14,12 @@ asıl işi [claabs/epicgames-freegames-node](https://github.com/claabs/epicgames
 
 ## kurulum
 
-1. [docker desktop](https://www.docker.com/products/docker-desktop/)'ı kur, bilgisayarı yeniden başlat. "virtual machine platform" hatası verirse yönetici powershell'de `wsl --install` yaz, yeniden başlat, tekrar dene
-2. bu repoyu indir (yeşil **code** butonu → **download zip**) ve klasöre çıkar
-3. telegram'da [@BotFather](https://t.me/BotFather)'a `/newbot` yaz, verdiği token'ı kopyala
-4. `setup.cmd`'ye çift tıkla. epic e-postanı ve bot token'ını soruyor, **başlat**'a basman için botu açıyor, gerisini kendisi hallediyor
-5. epic giriş sayfası açılıyor. bir kere giriş yap
+1. bu repoyu indir (yeşil **code** butonu → **download zip**) ve klasöre çıkar
+2. telegram'da [@BotFather](https://t.me/BotFather)'a `/newbot` yaz, verdiği token'ı kopyala
+3. `setup.cmd`'ye çift tıkla. epic e-postanı ve bot token'ını soruyor, **başlat**'a basman için botu açıyor, sonra eksik ne varsa (wsl, docker desktop) kurup her şeyi başlatıyor. windows yeniden başlatma isterse, tekrar giriş yapınca kaldığı yerden devam ediyor
+4. epic giriş sayfası açılıyor. bir kere giriş yap
 
-bu kadar. ipucu: docker desktop → settings → general → **start docker desktop when you sign in** açık olsun
+bu kadar. kurulum sırasında windows yönetici izni soruyor, docker da ilk açılışta lisansını gösteriyor. o tıklar senin
 
 token'ın ve epic oturumun `config/` içinde kalıyor, repoya hiç girmiyor
 

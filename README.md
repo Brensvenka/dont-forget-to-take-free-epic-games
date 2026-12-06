@@ -14,13 +14,12 @@ the heavy lifting is done by [claabs/epicgames-freegames-node](https://github.co
 
 ## setup
 
-1. install [docker desktop](https://www.docker.com/products/docker-desktop/) and restart. if it complains about "virtual machine platform", run `wsl --install` in an admin powershell, restart, try again
-2. download this repo (green **code** button → **download zip**) and unzip it
-3. on telegram, message [@BotFather](https://t.me/BotFather) → `/newbot` → copy the token
-4. double-click `setup.cmd`. it asks for your epic e-mail and the bot token, opens the bot so you can press **start**, and does the rest
-5. an epic login page opens. log in once
+1. download this repo (green **code** button → **download zip**) and unzip it
+2. on telegram, message [@BotFather](https://t.me/BotFather) → `/newbot` → copy the token
+3. double-click `setup.cmd`. it asks for your epic e-mail and the bot token, opens the bot so you can press **start**, then installs whatever is missing (wsl, docker desktop) and starts everything. if windows needs a restart, it picks up where it left off after you sign back in
+4. an epic login page opens. log in once
 
-that's it. tip: turn on docker desktop → settings → general → **start docker desktop when you sign in**
+that's it. windows will ask for admin permission while installing, and docker shows its license on first start. those clicks are yours
 
 ## files
 

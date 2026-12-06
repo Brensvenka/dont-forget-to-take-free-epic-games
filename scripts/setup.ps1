@@ -72,21 +72,97 @@ if (Test-Path $ConfigPath) {
 if ($ConfigOnly) { return }
 
 # ---- 2. docker --------------------------------------------------------------
+$resumeKey  = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+$resumeName = 'DontForgetFreeEpicGamesSetup'
+# Docker Desktop installs either for all users (Program Files) or per user (LocalAppData).
+$dockerHomes = @((Join-Path $env:ProgramFiles 'Docker\Docker'), (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop'))
+
+function Update-SessionPath {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+                [Environment]::GetEnvironmentVariable('Path', 'User')
+    foreach ($h in $dockerHomes) {
+        $bin = Join-Path $h 'resources\bin'
+        if ((Test-Path $bin) -and ($env:Path -notlike "*$bin*")) { $env:Path += ";$bin" }
+    }
+}
+
+function Request-RestartAndResume([string]$why) {
+    # RunOnce: Windows runs this once at the next sign-in, then deletes the entry itself.
+    $cmd = Join-Path $root 'setup.cmd'
+    New-Item -Path $resumeKey -Force | Out-Null
+    Set-ItemProperty -Path $resumeKey -Name $resumeName -Value "`"$cmd`""
+    Write-Host "`n$why" -ForegroundColor Yellow
+    Write-Host 'Setup continues by itself after you restart and sign in.' -ForegroundColor Yellow
+    $answer = Read-Host 'Restart now? (y/n)'
+    if ($answer -match '^(y|e)') { Restart-Computer -Force }
+    exit 0
+}
+
+function Invoke-Elevated([string]$script) {
+    # Runs a script block as administrator (Windows shows a UAC prompt).
+    $file = Join-Path $env:TEMP 'dffeg-elevated.ps1'
+    Set-Content -Path $file -Value $script -Encoding UTF8
+    $p = Start-Process powershell -Verb RunAs -Wait -PassThru `
+        -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$file`""
+    Remove-Item $file -ErrorAction SilentlyContinue
+    return $p.ExitCode
+}
+
+function Test-WslReady {
+    $wsl = Join-Path $env:WINDIR 'System32\wsl.exe'
+    if (-not (Test-Path $wsl)) { return $false }
+    & $wsl --status *> $null
+    return ($LASTEXITCODE -eq 0)
+}
+
 Write-Step 'Docker'
+Update-SessionPath
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    Write-Host 'Docker is not installed. Install Docker Desktop, restart, then run setup again:' -ForegroundColor Red
-    Write-Host '  https://www.docker.com/products/docker-desktop/'
-    Start-Process 'https://www.docker.com/products/docker-desktop/'
-    exit 1
+    Write-Host 'Docker Desktop is not installed. Installing it now.'
+
+    # With a hypervisor already running, Windows reports VirtualizationFirmwareEnabled = False,
+    # so only trust that flag when no hypervisor is present.
+    $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+    $hv  = (Get-CimInstance Win32_ComputerSystem).HypervisorPresent
+    if (-not $hv -and $cpu.VirtualizationFirmwareEnabled -eq $false) {
+        throw 'CPU virtualization is turned off in BIOS/UEFI (Intel VT-x / AMD SVM). Turn it on, then run setup again.'
+    }
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Start-Process 'https://www.docker.com/products/docker-desktop/'
+        throw 'winget is missing. Install "App Installer" from Microsoft Store, or install Docker Desktop from the page that just opened.'
+    }
+
+    if (-not (Test-WslReady)) {
+        Write-Step 'WSL 2 (needs administrator: accept the Windows prompt)'
+        $code = Invoke-Elevated @'
+dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
+dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
+winget install --id Microsoft.WSL --source winget --exact
+exit 0
+'@
+        if ($code -ne 0) { throw 'WSL setup was cancelled or failed.' }
+        Request-RestartAndResume 'WSL 2 is installed. Windows needs a restart to turn it on.'
+    }
+
+    Write-Step 'Docker Desktop (winget shows its license; Windows may ask for administrator)'
+    winget install --id Docker.DockerDesktop --source winget --exact
+    if ($LASTEXITCODE -ne 0) { throw "Docker Desktop install failed (winget exit $LASTEXITCODE)." }
+    Update-SessionPath
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+        Request-RestartAndResume 'Docker Desktop is installed. A restart finishes the setup.'
+    }
 }
 docker info *> $null
 if ($LASTEXITCODE -ne 0) {
-    $desktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
-    if (Test-Path $desktop) { Start-Process $desktop }
+    $desktop = $dockerHomes | ForEach-Object { Join-Path $_ 'Docker Desktop.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($desktop) { Start-Process $desktop }
     Write-Host 'Starting Docker Desktop, waiting for the engine...'
-    $deadline = (Get-Date).AddMinutes(3)
+    Write-Host 'First start: accept the Docker window that opens (sign-in is optional, you can skip it).' -ForegroundColor Yellow
+    $deadline = (Get-Date).AddMinutes(5)
     do { Start-Sleep -Seconds 5; docker info *> $null } until ($LASTEXITCODE -eq 0 -or (Get-Date) -gt $deadline)
-    if ($LASTEXITCODE -ne 0) { throw 'Docker engine did not start. Open Docker Desktop and run setup again.' }
+    if ($LASTEXITCODE -ne 0) {
+        Request-RestartAndResume 'Docker engine did not start yet. A fresh install usually needs one restart.'
+    }
 }
 Write-Host 'Docker is running.' -ForegroundColor Green
 
