@@ -33,6 +33,8 @@ scripts/watch.ps1            link watcher
 scripts/status.ps1           status and logs
 ```
 
+there's a small ⓘ icon in the system tray while the link watcher runs. right-click it to show logs, pause it, or stop it (and remove it from startup if you want)
+
 your token and epic session stay in `config/`, they never go into the repo
 
 <sub>personal use only · epic games is a trademark of epic games, inc. · MIT</sub>

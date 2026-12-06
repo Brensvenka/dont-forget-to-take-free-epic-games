@@ -21,6 +21,8 @@ asıl işi [claabs/epicgames-freegames-node](https://github.com/claabs/epicgames
 
 bu kadar. kurulum sırasında windows yönetici izni soruyor, docker da ilk açılışta lisansını gösteriyor. o tıklar senin
 
+link izleyici çalışırken sistem tepsisinde küçük bir ⓘ simgesi duruyor. sağ tıklayıp logları görebilir, duraklatabilir ya da kapatabilirsin (istersen açılıştan da kaldırabilirsin)
+
 token'ın ve epic oturumun `config/` içinde kalıyor, repoya hiç girmiyor
 
 <sub>kişisel kullanım içindir · epic games, epic games, inc. şirketinin ticari markasıdır · MIT</sub>
