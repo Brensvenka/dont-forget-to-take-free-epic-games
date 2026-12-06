@@ -3,10 +3,10 @@
 Epic Games Store'un haftalık ücretsiz oyununu kaçırmamak için kişisel, yerel otomasyon.
 
 ```
-NE      Haftanın ücretsiz Epic oyunu
-NEREDE  Kendi bilgisayarım, Docker içinde
-NE ZAMAN Her gün 18:05 ve 23:05
-NASIL   Oyunu bulur, ödeme sayfasını hazırlar, tarayıcıda açar
+NE          Haftanın ücretsiz Epic oyunu
+NEREDE      Kendi bilgisayarım, Docker içinde
+NE ZAMAN    Her gün 18:05 ve 23:05
+NASIL       Oyunu bulur, ödeme sayfasını hazırlar, tarayıcıda açar
 BANA KALAN  "Sipariş ver" butonuna basmak
 ```
 
