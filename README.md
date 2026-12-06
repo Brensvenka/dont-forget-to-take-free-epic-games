@@ -1,6 +1,6 @@
 # 🎮 Epic Free Games Auto
 
-![validate](https://github.com/OWNER/epic-free-games-auto/actions/workflows/validate.yml/badge.svg)
+![validate](https://github.com/brensvenka/epic-free-games-auto/actions/workflows/validate.yml/badge.svg)
 ![docker](https://img.shields.io/badge/runtime-Docker-2496ED?logo=docker&logoColor=white)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
