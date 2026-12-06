@@ -1,64 +1,63 @@
-# Don't Forget to Take Free Epic Games
+# don't forget to take free epic games 🎮
 
-Epic Games Store'un haftalık ücretsiz oyununu kaçırmamak için kişisel, yerel otomasyon.
+epic gives away a free game every week and i kept forgetting to grab it. so now my computer remembers for me
+
+## what it does
+
+twice a day (18:05 and 23:05, istanbul time) it checks the epic store. if there's a new weekly free game, it prepares the checkout page and opens it in my browser. i press "place order", done
+
+the last click is always mine. epic protects orders with bot detection and this thing doesn't try to get around it
+
+the heavy lifting is done by [claabs/epicgames-freegames-node](https://github.com/claabs/epicgames-freegames-node), this repo is just my setup around it
+
+## setup
+
+1. install [docker desktop](https://www.docker.com/products/docker-desktop/) and restart. if it complains about "virtual machine platform", run `wsl --install` in an admin powershell, restart, try again
+2. download this repo (green **code** button → **download zip**) and unzip it
+3. on telegram, message [@BotFather](https://t.me/BotFather) → `/newbot` → copy the token
+4. double-click `setup.cmd`. it asks for your epic e-mail and the bot token, opens the bot so you can press **start**, and does the rest
+5. an epic login page opens. log in once
+
+that's it. tip: turn on docker desktop → settings → general → **start docker desktop when you sign in**
+
+## files
 
 ```
-NE          Haftanın ücretsiz Epic oyunu
-NEREDE      Kendi bilgisayarım, Docker içinde
-NE ZAMAN    Her gün 18:05 ve 23:05
-NASIL       Oyunu bulur, ödeme sayfasını hazırlar, tarayıcıda açar
-BANA KALAN  "Sipariş ver" butonuna basmak
+setup.cmd                    setup (double-click)
+docker-compose.yml           the container
+config/config.example.json   settings template
+scripts/setup.ps1            setup steps
+scripts/install-watcher.ps1  link watcher (starts with windows)
+scripts/watch.ps1            link watcher
+scripts/status.ps1           status and logs
 ```
 
-Motor: [claabs/epicgames-freegames-node](https://github.com/claabs/epicgames-freegames-node)
+your token and epic session stay in `config/`, they never go into the repo
 
 ---
 
-## Kurulum
+# ücretsiz epic oyunlarını almayı unutma 🎮
 
-**1. Docker Desktop'ı kur**
-[docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop/) → indir → kur → bilgisayarı yeniden başlat.
-Kurulum "Virtual Machine Platform" hatası verirse: yönetici PowerShell'de `wsl --install` → yeniden başlat → tekrar kur.
+epic her hafta bedava oyun veriyor, ben de sürekli almayı unutuyordum. artık bilgisayarım benim yerime hatırlıyor
 
-**2. Bu repoyu indir**
-Yeşil **Code** butonu → **Download ZIP** → bir klasöre çıkar.
+## ne yapıyor
 
-**3. Telegram botu oluştur**
-Telegram'da [@BotFather](https://t.me/BotFather)'a `/newbot` yaz, bir isim ver. Verdiği **token**'ı kopyala.
+günde iki kere (18:05 ve 23:05) epic mağazasına bakıyor. haftanın yeni bedava oyunu varsa ödeme sayfasını hazırlayıp tarayıcımda açıyor. ben "sipariş ver"e basıyorum, bitti
 
-**4. `setup.cmd`'ye çift tıkla**
-Sırayla sorar:
-- Epic e-postan
-- Bot token'ı
-- Bota mesaj atmanı (bot sayfası kendiliğinden açılır, **BAŞLAT**'a bas)
+son tık hep benim. epic siparişleri bot korumasıyla koruyor, bu da onu aşmaya çalışmıyor
 
-Gerisini kendisi yapar: ayarları kaydeder, Docker'ı başlatır, izleyiciyi kurar.
+asıl işi [claabs/epicgames-freegames-node](https://github.com/claabs/epicgames-freegames-node) yapıyor, bu repo onun etrafındaki kendi kurulumum
 
-**5. Epic'e bir kez giriş yap**
-Tarayıcıda Epic giriş sayfası açılır. Giriş yap.
+## kurulum
 
-Bitti. Yeni ücretsiz oyun çıkınca ödeme sayfası tarayıcıda açılır, **Sipariş ver**'e basarsın.
+1. [docker desktop](https://www.docker.com/products/docker-desktop/)'ı kur, bilgisayarı yeniden başlat. "virtual machine platform" hatası verirse yönetici powershell'de `wsl --install` yaz, yeniden başlat, tekrar dene
+2. bu repoyu indir (yeşil **code** butonu → **download zip**) ve klasöre çıkar
+3. telegram'da [@BotFather](https://t.me/BotFather)'a `/newbot` yaz, verdiği token'ı kopyala
+4. `setup.cmd`'ye çift tıkla. epic e-postanı ve bot token'ını soruyor, **başlat**'a basman için botu açıyor, gerisini kendisi hallediyor
+5. epic giriş sayfası açılıyor. bir kere giriş yap
 
-> İpucu: Docker Desktop → Settings → General → **Start Docker Desktop when you sign in** açık olsun.
+bu kadar. ipucu: docker desktop → settings → general → **start docker desktop when you sign in** açık olsun
 
----
+token'ın ve epic oturumun `config/` içinde kalıyor, repoya hiç girmiyor
 
-## Dosyalar
-
-```
-setup.cmd                    kurulum (çift tıkla)
-docker-compose.yml           konteyner
-config/config.example.json   ayar şablonu
-scripts/setup.ps1            kurulum adımları
-scripts/install-watcher.ps1  link izleyici (açılışta başlar)
-scripts/watch.ps1            link izleyici
-scripts/status.ps1           durum ve loglar
-```
-
-## Notlar
-
-- Token ve oturum bilgileri `config/` içinde kalır, repoya girmez.
-- Epic siparişi bot korumasıyla korur; son tık her zaman elle yapılır.
-- Kişisel kullanım içindir.
-
-MIT
+<sub>personal use only · epic games is a trademark of epic games, inc. · MIT</sub>
