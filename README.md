@@ -17,15 +17,15 @@ flowchart LR
   C -- Hayır --> Z[Bekle]
   C -- Evet --> D[Headless Chromium ile 0 TL checkout]
   D --> E{Captcha / giriş gerekli?}
-  E -- Hayır --> F[Kütüphaneye eklendi ✅]
-  E -- Evet --> G[Telegram'a link gönder 📱]
-  G --> H[Linkten elle çöz] --> F
+  D --> G[Telegram bildirimi 📱]
+  D --> W[watch.ps1 linki tarayıcıda açar 🖥️]
+  W --> H[Tek tık: Siparişi onayla] --> F[Kütüphaneye eklendi ✅]
 ```
 
 1. **Keşif:** Epic'in herkese açık `freeGamesPromotions` uç noktasından aktif ücretsiz oyunlar okunur.
 2. **Kimlik:** İlk çalışmada tarayıcıdan bir kez giriş yapılır. Oturum, konteynerin tarayıcı profilinde saklanır; şifre hiçbir yerde tutulmaz.
-3. **Claim:** Puppeteer, normal ödeme akışını 0 TL'lik bir siparişle tamamlar.
-4. **İnsan döngüde:** Epic captcha isterse otomasyon bunu **aşmaya çalışmaz**. Telegram'a link yollar, captcha'yı ben çözerim.
+3. **Checkout:** Tüm bedava oyunlar tek bir 0 TL'lik ödeme sayfasında toplanır.
+4. **İnsan döngüde:** Epic bot korumasıyla (captcha) siparişi korur. Otomasyon bunu **aşmaya çalışmaz**: `watch.ps1` konteyner logunu izler, linki tarayıcıda açar ve bildirim gösterir. Bana sadece "Sipariş ver" tıklaması kalır.
 
 > Yeni ücretsiz oyunlar genelde perşembe 18:00'de (TR) çıkar. Cron bu yüzden 18:05'e ayarlı.
 
@@ -40,7 +40,11 @@ flowchart LR
    ```
    İlk çalıştırmada `config/config.json` oluşur ve Notepad'de açılır. E-posta, `token` ve `chatId` alanlarını doldur.
 3. **Başlat:** Scripti tekrar çalıştır. Konteyner ayağa kalkar ve Telegram'a giriş linki gelir.
-4. **Durum:**
+4. **İzleyici (önerilir):** Telegram `localhost` linklerini sildiği için giriş/ödeme linklerini otomatik açan izleyiciyi oturum açılışına ekle:
+   ```powershell
+   .\scripts\install-watcher.ps1          # kaldırmak için: -Uninstall
+   ```
+5. **Durum:**
    ```powershell
    .\scripts\status.ps1
    ```
@@ -59,6 +63,8 @@ flowchart LR
 ├── config/config.example.json  # yapılandırma şablonu
 ├── scripts/setup.ps1           # ilk kurulum + başlatma
 ├── scripts/status.ps1          # durum ve loglar
+├── scripts/watch.ps1           # log izleyici: linkleri tarayıcıda açar
+├── scripts/install-watcher.ps1 # izleyiciyi Windows açılışına ekler
 ├── .github/workflows/          # JSON/YAML/compose doğrulama + gitleaks
 ├── .github/dependabot.yml      # image & action güncellemeleri
 └── .pre-commit-config.yaml     # yerel sır taraması
