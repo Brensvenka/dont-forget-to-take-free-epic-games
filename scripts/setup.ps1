@@ -108,11 +108,23 @@ function Invoke-Elevated([string]$script) {
     return $p.ExitCode
 }
 
+function Test-NativeSuccess([string]$exe, [string[]]$arguments) {
+    # Runs a program silently and returns $true if it exits with 0.
+    # Windows PowerShell 5.1 turns redirected stderr into a terminating error when
+    # $ErrorActionPreference is 'Stop', so relax it just for this call.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $exe @arguments *> $null; return ($LASTEXITCODE -eq 0) }
+    catch { return $false }
+    finally { $ErrorActionPreference = $previous }
+}
+
+function Test-DockerEngine { return (Test-NativeSuccess 'docker' @('info')) }
+
 function Test-WslReady {
     $wsl = Join-Path $env:WINDIR 'System32\wsl.exe'
     if (-not (Test-Path $wsl)) { return $false }
-    & $wsl --status *> $null
-    return ($LASTEXITCODE -eq 0)
+    return (Test-NativeSuccess $wsl @('--status'))
 }
 
 Write-Step 'Docker'
@@ -152,15 +164,14 @@ exit 0
         Request-RestartAndResume 'Docker Desktop is installed. A restart finishes the setup.'
     }
 }
-docker info *> $null
-if ($LASTEXITCODE -ne 0) {
+if (-not (Test-DockerEngine)) {
     $desktop = $dockerHomes | ForEach-Object { Join-Path $_ 'Docker Desktop.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
     if ($desktop) { Start-Process $desktop }
     Write-Host 'Starting Docker Desktop, waiting for the engine...'
     Write-Host 'First start: accept the Docker window that opens (sign-in is optional, you can skip it).' -ForegroundColor Yellow
     $deadline = (Get-Date).AddMinutes(5)
-    do { Start-Sleep -Seconds 5; docker info *> $null } until ($LASTEXITCODE -eq 0 -or (Get-Date) -gt $deadline)
-    if ($LASTEXITCODE -ne 0) {
+    do { Start-Sleep -Seconds 5; $ready = Test-DockerEngine } until ($ready -or (Get-Date) -gt $deadline)
+    if (-not $ready) {
         Request-RestartAndResume 'Docker engine did not start yet. A fresh install usually needs one restart.'
     }
 }
