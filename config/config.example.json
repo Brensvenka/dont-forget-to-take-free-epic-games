@@ -1,5 +1,6 @@
 {
   "cronSchedule": "5 18,23 * * *",
+  "searchStrategy": "weekly",
   "runOnStartup": true,
   "logLevel": "info",
   "webPortalConfig": {
