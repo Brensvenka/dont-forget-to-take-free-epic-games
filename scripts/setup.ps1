@@ -28,5 +28,8 @@ if ($raw -match 'REPLACE_WITH|you@example\.com') {
 $null = $raw | ConvertFrom-Json   # validate JSON
 
 Push-Location $root
-try { docker compose up -d } finally { Pop-Location }
+try {
+    docker compose up -d
+    if ($LASTEXITCODE -ne 0) { throw "docker compose up failed (exit $LASTEXITCODE). See the error above." }
+} finally { Pop-Location }
 Write-Host 'Container started. Watch Telegram for the first login link.' -ForegroundColor Green

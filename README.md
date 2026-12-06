@@ -50,7 +50,7 @@ flowchart LR
 - `config/` klasörü (token, oturum, tarayıcı profili) `.gitignore` ile **tamamen dışarıda**. Repoda sadece şablon var.
 - **Derinlemesine savunma:** commit öncesi yerelde [gitleaks](https://github.com/gitleaks/gitleaks) (`pre-commit install`), push sonrası CI'da yine gitleaks.
 - Web portalı yalnızca `127.0.0.1:3000`'e bağlı, ağa açık değil.
-- Image sürümü sabit (`v6.0.0`). Güncellemeler Dependabot PR'ı olarak gelir ve gözden geçirilerek alınır.
+- Upstream sürüm etiketi yayınlamadığı için image `latest@sha256:...` digest'i ile sabit. Güncellemeler Dependabot PR'ı olarak gelir ve gözden geçirilerek alınır.
 
 ## Proje yapısı
 
