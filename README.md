@@ -21,19 +21,34 @@ the heavy lifting is done by [claabs/epicgames-freegames-node](https://github.co
 
 that's it. windows will ask for admin permission while installing, and docker shows its license on first start. those clicks are yours
 
+## good to know
+
+- **docker desktop has to be running.** no docker, no checks. setup turns on "start docker desktop when you sign in" for you, so just don't quit it from the tray
+- **your computer has to be on** at some point each day. if it was off at 18:05 and 23:05, it checks as soon as docker starts. during the christmas giveaways a game is only free for 24 hours, so a fully skipped day can mean a missed game
+- **the ⓘ icon in the tray** is the link watcher. right-click it to show logs, pause it, or stop it
+- **you'll log in to epic again every few months**, when the saved session expires. the login page opens by itself
+
+## update
+
+download the new zip, unzip it somewhere, double-click `setup.cmd`. it finds the old install, asks to copy your settings and epic session over, and replaces the old container. then delete the old folder
+
+## uninstall
+
+double-click `uninstall.cmd`. it stops the watcher, removes it and the setup from startup, deletes the container and image, and asks whether to delete your settings and epic session too. docker desktop and wsl stay installed (other apps may use them), remove them from windows settings → apps if you want
+
 ## files
 
 ```
-setup.cmd                    setup (double-click)
+setup.cmd                    setup / update (double-click)
+uninstall.cmd                remove everything (double-click)
 docker-compose.yml           the container
 config/config.example.json   settings template
 scripts/setup.ps1            setup steps
 scripts/install-watcher.ps1  link watcher (starts with windows)
 scripts/watch.ps1            link watcher
 scripts/status.ps1           status and logs
+scripts/uninstall.ps1        uninstall steps
 ```
-
-there's a small ⓘ icon in the system tray while the link watcher runs. right-click it to show logs, pause it, or stop it (and remove it from startup if you want)
 
 your token and epic session stay in `config/`, they never go into the repo
 

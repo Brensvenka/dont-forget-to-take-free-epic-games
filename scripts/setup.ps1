@@ -51,7 +51,38 @@ function Write-Config([string]$mail, [string]$botToken, [string]$chat, [string]$
     [IO.File]::WriteAllText($path, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
 
+function Get-PreviousConfigDir {
+    # If an older copy of this project is installed elsewhere (e.g. an earlier ZIP),
+    # its container still points at that copy's config folder.
+    foreach ($h in @((Join-Path $env:ProgramFiles 'Docker\Docker'), (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop'))) {
+        $bin = Join-Path $h 'resources\bin'
+        if ((Test-Path $bin) -and ($env:Path -notlike "*$bin*")) { $env:Path += ";$bin" }
+    }
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { return $null }
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $src = docker inspect epic-free-games --format '{{range .Mounts}}{{.Source}}{{end}}' 2>$null }
+    catch { $src = $null }
+    finally { $ErrorActionPreference = $previous }
+    if ($LASTEXITCODE -ne 0 -or -not $src) { return $null }
+    $src = "$src".Trim()
+    $here = Split-Path -Parent $ConfigPath
+    if ((Test-Path (Join-Path $src 'config.json')) -and ($src -ne $here)) { return $src }
+    return $null
+}
+
 # ---- 1. config --------------------------------------------------------------
+$oldConfig = if (-not (Test-Path $ConfigPath) -and -not $ConfigOnly) { Get-PreviousConfigDir }
+if ($oldConfig) {
+    Write-Step 'Previous install found'
+    Write-Host "Settings and Epic session found in: $oldConfig"
+    if ((Read-Host 'Copy them here so you do not need to set up or log in again? (y/n)') -match '^(y|e)') {
+        $here = Split-Path -Parent $ConfigPath
+        robocopy $oldConfig $here /E /XF config.example.json .gitkeep /NFL /NDL /NJH /NJS /NP | Out-Null
+        Write-Host 'Copied.' -ForegroundColor Green
+    }
+}
+
 if (Test-Path $ConfigPath) {
     Write-Step 'config.json already exists, keeping it.'
 } else {
@@ -177,6 +208,30 @@ if (-not (Test-DockerEngine)) {
 }
 Write-Host 'Docker is running.' -ForegroundColor Green
 
+# The automation only works while Docker runs, so start Docker Desktop at sign-in.
+# Same effect as Docker Desktop > Settings > General > "Start Docker Desktop when you sign in".
+$desktopExe = $dockerHomes | ForEach-Object { Join-Path $_ 'Docker Desktop.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($desktopExe) {
+    Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Docker Desktop' -Value $desktopExe
+    $store = Join-Path $env:APPDATA 'Docker\settings-store.json'
+    if (Test-Path $store) {
+        try {
+            $s = Get-Content $store -Raw | ConvertFrom-Json
+            if ($s.PSObject.Properties.Name -contains 'AutoStart') { $s.AutoStart = $true }
+            else { $s | Add-Member -NotePropertyName AutoStart -NotePropertyValue $true }
+            [IO.File]::WriteAllText($store, ($s | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
+        } catch { Write-Warning 'Could not update Docker settings; turn on "Start Docker Desktop when you sign in" yourself.' }
+    }
+    Write-Host 'Docker Desktop will start when you sign in to Windows.' -ForegroundColor Green
+}
+
+# A container left over from an older copy of this project would block the new one.
+$oldMount = Get-PreviousConfigDir
+if ($oldMount) {
+    Write-Host "Replacing the container of the previous install ($oldMount)."
+    [void](Test-NativeSuccess 'docker' @('rm', '-f', 'epic-free-games'))
+}
+
 Push-Location $root
 try {
     docker compose up -d
@@ -190,4 +245,5 @@ Write-Step 'Link watcher'
 Write-Host "`nDone." -ForegroundColor Green
 Write-Host 'In a few seconds an Epic login page opens in your browser. Log in once.'
 Write-Host 'From then on, a checkout page opens whenever a new free game appears: press "Place Order".'
-Write-Host 'Tip: Docker Desktop > Settings > General > "Start Docker Desktop when you sign in".'
+Write-Host 'Keep Docker Desktop running: if you quit it, nothing is checked until it runs again.' -ForegroundColor Yellow
+Write-Host 'To remove everything later, double-click uninstall.cmd.'

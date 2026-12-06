@@ -21,7 +21,20 @@ asıl işi [claabs/epicgames-freegames-node](https://github.com/claabs/epicgames
 
 bu kadar. kurulum sırasında windows yönetici izni soruyor, docker da ilk açılışta lisansını gösteriyor. o tıklar senin
 
-link izleyici çalışırken sistem tepsisinde küçük bir ⓘ simgesi duruyor. sağ tıklayıp logları görebilir, duraklatabilir ya da kapatabilirsin (istersen açılıştan da kaldırabilirsin)
+## bilmen gerekenler
+
+- **docker desktop açık olmalı.** docker yoksa kontrol de yok. setup "start docker desktop when you sign in" ayarını senin için açıyor, sen sadece tepsiden kapatma
+- **bilgisayarın günde bir kere açılmalı.** 18:05 ve 23:05'te kapalıysa docker açılır açılmaz kontrol ediyor. yılbaşı döneminde oyunlar sadece 24 saat bedava, bilgisayarın hiç açılmadığı bir gün oyun kaçabilir
+- **tepsideki ⓘ simgesi** link izleyici. sağ tıklayıp logları görebilir, duraklatabilir ya da kapatabilirsin
+- **birkaç ayda bir epic'e tekrar giriş** yapman gerekiyor, kayıtlı oturumun süresi dolunca. giriş sayfası kendisi açılıyor
+
+## güncelleme
+
+yeni zip'i indir, bir yere çıkar, `setup.cmd`'ye çift tıkla. eski kurulumu buluyor, ayarlarını ve epic oturumunu taşımak için soruyor, eski konteyneri yenisiyle değiştiriyor. sonra eski klasörü silebilirsin
+
+## kaldırma
+
+`uninstall.cmd`'ye çift tıkla. izleyiciyi durduruyor, açılıştan kaldırıyor, konteyneri ve image'ı siliyor, ayarlarını ve epic oturumunu da silmek isteyip istemediğini soruyor. docker desktop ve wsl kurulu kalıyor (başka uygulamalar kullanıyor olabilir), istersen windows ayarlar → uygulamalar'dan kaldır
 
 token'ın ve epic oturumun `config/` içinde kalıyor, repoya hiç girmiyor
 
