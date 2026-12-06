@@ -16,40 +16,40 @@ Motor: [claabs/epicgames-freegames-node](https://github.com/claabs/epicgames-fre
 
 ## Kurulum
 
-Gerekenler: Windows, [Docker Desktop](https://www.docker.com/products/docker-desktop/), Telegram.
+**1. Docker Desktop'ı kur**
+[docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop/) → indir → kur → bilgisayarı yeniden başlat.
+Kurulum "Virtual Machine Platform" hatası verirse: yönetici PowerShell'de `wsl --install` → yeniden başlat → tekrar kur.
 
-**1. Telegram botu oluştur**
-[@BotFather](https://t.me/BotFather) → `/newbot` → token'ı al.
-Bota bir mesaj at, sonra `https://api.telegram.org/bot<TOKEN>/getUpdates` adresinden `chat.id` değerini al.
+**2. Bu repoyu indir**
+Yeşil **Code** butonu → **Download ZIP** → bir klasöre çıkar.
 
-**2. Ayarları gir**
-```powershell
-.\scripts\setup.ps1
-```
-Açılan dosyaya Epic e-postanı, bot token'ını ve chat id'ni yaz, kaydet.
+**3. Telegram botu oluştur**
+Telegram'da [@BotFather](https://t.me/BotFather)'a `/newbot` yaz, bir isim ver. Verdiği **token**'ı kopyala.
 
-**3. Başlat**
-```powershell
-.\scripts\setup.ps1
-```
-Telegram'a gelen linkten bir kez Epic'e giriş yap.
+**4. `setup.cmd`'ye çift tıkla**
+Sırayla sorar:
+- Epic e-postan
+- Bot token'ı
+- Bota mesaj atmanı (bot sayfası kendiliğinden açılır, **BAŞLAT**'a bas)
 
-**4. Link izleyiciyi kur**
-```powershell
-.\scripts\install-watcher.ps1
-```
-Yeni oyun çıkınca ödeme sayfası tarayıcıda kendiliğinden açılır.
+Gerisini kendisi yapar: ayarları kaydeder, Docker'ı başlatır, izleyiciyi kurar.
 
-Bitti.
+**5. Epic'e bir kez giriş yap**
+Tarayıcıda Epic giriş sayfası açılır. Giriş yap.
+
+Bitti. Yeni ücretsiz oyun çıkınca ödeme sayfası tarayıcıda açılır, **Sipariş ver**'e basarsın.
+
+> İpucu: Docker Desktop → Settings → General → **Start Docker Desktop when you sign in** açık olsun.
 
 ---
 
 ## Dosyalar
 
 ```
+setup.cmd                    kurulum (çift tıkla)
 docker-compose.yml           konteyner
 config/config.example.json   ayar şablonu
-scripts/setup.ps1            kurulum
+scripts/setup.ps1            kurulum adımları
 scripts/install-watcher.ps1  link izleyici (açılışta başlar)
 scripts/watch.ps1            link izleyici
 scripts/status.ps1           durum ve loglar
