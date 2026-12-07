@@ -23,7 +23,7 @@ that's it. windows will ask for admin permission while installing, and docker sh
 
 ## good to know
 
-- **docker desktop has to be running.** no docker, no checks. setup turns on "start docker desktop when you sign in" for you, so just don't quit it from the tray
+- **docker desktop has to be running.** no docker, no checks. setup makes it start quietly in the tray when you sign in (no window pops up), so just don't quit it
 - **your computer has to be on** at some point each day. if it was off at 18:05 and 23:05, it checks as soon as docker starts. during the christmas giveaways a game is only free for 24 hours, so a fully skipped day can mean a missed game
 - **the ⓘ icon in the tray** is the link watcher. right-click it to show logs, pause it, or stop it
 - **you'll log in to epic again every few months**, when the saved session expires. the login page opens by itself

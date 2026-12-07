@@ -23,7 +23,7 @@ bu kadar. kurulum sırasında windows yönetici izni soruyor, docker da ilk aç�
 
 ## bilmen gerekenler
 
-- **docker desktop açık olmalı.** docker yoksa kontrol de yok. setup "start docker desktop when you sign in" ayarını senin için açıyor, sen sadece tepsiden kapatma
+- **docker desktop açık olmalı.** docker yoksa kontrol de yok. setup onu açılışta pencere açmadan, tepside sessizce başlatacak şekilde ayarlıyor. sen sadece kapatma
 - **bilgisayarın günde bir kere açılmalı.** 18:05 ve 23:05'te kapalıysa docker açılır açılmaz kontrol ediyor. yılbaşı döneminde oyunlar sadece 24 saat bedava, bilgisayarın hiç açılmadığı bir gün oyun kaçabilir
 - **tepsideki ⓘ simgesi** link izleyici. sağ tıklayıp logları görebilir, duraklatabilir ya da kapatabilirsin
 - **birkaç ayda bir epic'e tekrar giriş** yapman gerekiyor, kayıtlı oturumun süresi dolunca. giriş sayfası kendisi açılıyor

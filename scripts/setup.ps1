@@ -217,12 +217,15 @@ if ($desktopExe) {
     if (Test-Path $store) {
         try {
             $s = Get-Content $store -Raw | ConvertFrom-Json
-            if ($s.PSObject.Properties.Name -contains 'AutoStart') { $s.AutoStart = $true }
-            else { $s | Add-Member -NotePropertyName AutoStart -NotePropertyValue $true }
+            # AutoStart: start at sign-in. OpenUIOnStartupDisabled: stay in the tray, no dashboard window.
+            foreach ($key in 'AutoStart', 'OpenUIOnStartupDisabled') {
+                if ($s.PSObject.Properties.Name -contains $key) { $s.$key = $true }
+                else { $s | Add-Member -NotePropertyName $key -NotePropertyValue $true }
+            }
             [IO.File]::WriteAllText($store, ($s | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
         } catch { Write-Warning 'Could not update Docker settings; turn on "Start Docker Desktop when you sign in" yourself.' }
     }
-    Write-Host 'Docker Desktop will start when you sign in to Windows.' -ForegroundColor Green
+    Write-Host 'Docker Desktop will start quietly in the tray when you sign in to Windows.' -ForegroundColor Green
 }
 
 # A container left over from an older copy of this project would block the new one.
