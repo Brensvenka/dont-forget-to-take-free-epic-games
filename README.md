@@ -6,7 +6,9 @@ epic gives away a free game every week and i kept forgetting to grab it. so now 
 
 ## what it does
 
-it's a tiny app (under 100 kb) that sits in the tray next to the clock. when a new free game shows up on the epic store, it opens the game's page in your browser and pops a notification. you press **get**, then **place order**. done
+it's a tiny app (under 100 kb) that sits in the tray next to the clock. when a new free game shows up on the epic store, it opens the game's page (in the epic launcher if you have it, otherwise your browser) and shows a little card with the cover art. you press **get**, then **place order**. done
+
+if you didn't press **i got it ✓** on the card, it reminds you once more 24 hours before the game stops being free. it also updates itself from this repo, and speaks turkish if your windows does
 
 it checks at 19:01 (new games drop at 19:00 istanbul time), again at 19:31 in case epic is overloaded, every 6 hours in between, and whenever you turn the pc on. each game opens only once
 
@@ -25,13 +27,13 @@ that's it. it copies itself to `%LOCALAPPDATA%`, starts with windows, and you ca
 
 right-click the 🎁 icon:
 
+- **show current free game** (or just double-click the icon)
+- **i got it** (stops the reminder)
 - **check now**
-- **open free games page**
+- **open in epic games launcher** (on by default if the launcher is installed)
 - **pause / resume**
 - **exit** (starts again at next sign-in)
 - **uninstall** (removes it from startup and deletes its files)
-
-double-click the icon to reopen the last game
 
 ## had the old docker version?
 

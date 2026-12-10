@@ -1,6 +1,6 @@
 // Don't Forget to Take Free Epic Games
-// A small tray app: checks the Epic Games Store for the weekly free game and opens its
-// checkout page in your browser. You press "Place Order". Nothing else to install.
+// A small tray app: checks the Epic Games Store for the weekly free game, shows it in a
+// small card and opens its store page (in the Epic launcher or the browser). You claim it.
 //
 // Targets .NET Framework 4.x, which ships with Windows 10 and 11, so the exe has no
 // dependencies. Built with the C# compiler that comes with Windows (see build.cmd).
@@ -11,11 +11,13 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
@@ -24,45 +26,80 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Don't Forget to Take Free Epic Games")]
 [assembly: AssemblyProduct("Don't Forget to Take Free Epic Games")]
-[assembly: AssemblyDescription("Opens the weekly free Epic Games Store game for you to claim.")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyDescription("Shows the weekly free Epic Games Store game and opens it for you to claim.")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
 
 namespace DontForgetFreeEpicGames
 {
+    // ------------------------------------------------------------------------------
+    // Turkish if Windows is in Turkish, English otherwise.
+    // ------------------------------------------------------------------------------
+    static class L
+    {
+        public static readonly bool Tr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "tr";
+        public static string T(string en, string tr) { return Tr ? tr : en; }
+
+        public static string Remaining(TimeSpan t)
+        {
+            if (t.TotalMinutes < 1) return T("ending now", "bitiyor");
+            if (t.TotalHours < 1) return string.Format(T("{0} min left", "{0} dk kaldı"), (int)t.TotalMinutes);
+            if (t.TotalDays < 1) return string.Format(T("{0} h left", "{0} saat kaldı"), (int)t.TotalHours);
+            return string.Format(T("{0} days {1} h left", "{0} gün {1} saat kaldı"), t.Days, t.Hours);
+        }
+    }
+
     public class FreeOffer
     {
         public string Title;
         public string Namespace;
         public string OfferId;
-        public string PageUrl;
+        public string Slug;
+        public string ImageUrl;
+        public DateTime EndUtc;
         public string Key { get { return Namespace + "-" + OfferId; } }
+        public string WebUrl { get { return string.IsNullOrEmpty(Slug) ? "https://store.epicgames.com/free-games" : "https://store.epicgames.com/p/" + Slug; } }
+        public string LauncherUrl { get { return string.IsNullOrEmpty(Slug) ? "com.epicgames.launcher://store/free-games" : "com.epicgames.launcher://store/p/" + Slug; } }
     }
 
     // ------------------------------------------------------------------------------
-    // Talks to Epic. Only public store endpoints: no account, no login, no token.
+    // HTTP + JSON helpers.
     // ------------------------------------------------------------------------------
-    public static class EpicStore
+    static class Net
     {
-        // Public, unauthenticated feed the store's free-games section is built from.
-        const string PromotionsUrl = "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions";
-        const string UserAgent = "DontForgetFreeEpicGames/2.0 (+https://github.com/Brensvenka/dont-forget-to-take-free-epic-games)";
+        public const string UserAgent = "DontForgetFreeEpicGames/2.1 (+https://github.com/Brensvenka/dont-forget-to-take-free-epic-games)";
+        public static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
-        static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-
-        static string Get(string url)
+        static HttpWebRequest Request(string url)
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = UserAgent;
-            req.Accept = "application/json";
             req.Timeout = 60000;
             req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            return req;
+        }
+
+        public static string GetText(string url)
+        {
+            var req = Request(url);
+            req.Accept = "application/json";
             using (var resp = (HttpWebResponse)req.GetResponse())
             using (var reader = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                 return reader.ReadToEnd();
         }
 
-        static object Path(object node, params string[] keys)
+        public static byte[] GetBytes(string url)
+        {
+            using (var resp = (HttpWebResponse)Request(url).GetResponse())
+            using (var s = resp.GetResponseStream())
+            using (var ms = new MemoryStream())
+            {
+                s.CopyTo(ms);
+                return ms.ToArray();
+            }
+        }
+
+        public static object Path(object node, params string[] keys)
         {
             foreach (var k in keys)
             {
@@ -73,117 +110,164 @@ namespace DontForgetFreeEpicGames
             return node;
         }
 
-        static IEnumerable<object> List(object node)
+        public static IEnumerable<object> List(object node)
         {
             var a = node as IEnumerable;
             if (a == null || node is string) yield break;
             foreach (var x in a) yield return x;
         }
 
-        static string Str(object node, params string[] keys)
+        public static string Str(object node, params string[] keys)
         {
             var v = Path(node, keys);
             return v == null ? null : Convert.ToString(v, CultureInfo.InvariantCulture);
         }
-
-        public static List<FreeOffer> GetCurrentFreeGames()
-        {
-            string country = "US";
-            try { country = RegionInfo.CurrentRegion.TwoLetterISORegionName; } catch { }
-            string url = PromotionsUrl + "?locale=en-US&country=" + country + "&allowCountries=" + country;
-            var root = Json.DeserializeObject(Get(url));
-            var now = DateTime.UtcNow;
-            var result = new List<FreeOffer>();
-
-            foreach (var game in List(Path(root, "data", "Catalog", "searchStore", "elements")))
-            {
-                bool freeNow = false;
-                foreach (var group in List(Path(game, "promotions", "promotionalOffers")))
-                    foreach (var offer in List(Path(group, "promotionalOffers")))
-                    {
-                        DateTime start, end;
-                        bool okStart = DateTime.TryParse(Str(offer, "startDate"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out start);
-                        bool okEnd = DateTime.TryParse(Str(offer, "endDate"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out end);
-                        if (okStart && okEnd && start <= now && now <= end && Str(offer, "discountSetting", "discountPercentage") == "0")
-                            freeNow = true;
-                    }
-                if (!freeNow) continue;
-
-                // The store page of the game. The listed id can be a placeholder
-                // (e.g. "Mystery Game"), but the page always shows the real offer.
-                string slug = null;
-                foreach (var m in List(Path(game, "catalogNs", "mappings")))
-                    if (Str(m, "pageType") == "productHome") { slug = Str(m, "pageSlug"); break; }
-                if (string.IsNullOrEmpty(slug)) slug = Str(game, "productSlug");
-                if (string.IsNullOrEmpty(slug)) slug = Str(game, "urlSlug");
-
-                var item = new FreeOffer
-                {
-                    Title = Str(game, "title"),
-                    Namespace = Str(game, "namespace"),
-                    OfferId = Str(game, "id"),
-                    PageUrl = string.IsNullOrEmpty(slug)
-                        ? "https://store.epicgames.com/free-games"
-                        : "https://store.epicgames.com/p/" + slug
-                };
-                if (!result.Any(r => r.Key == item.Key)) result.Add(item);
-            }
-            return result;
-        }
-
     }
 
     // ------------------------------------------------------------------------------
-    // Install location, startup entry, remembered games.
+    // Epic's public free games feed. No account, no login, no token.
     // ------------------------------------------------------------------------------
-    public static class Install
+    public static class EpicStore
+    {
+        const string PromotionsUrl = "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions";
+
+        static bool TryDate(string s, out DateTime utc)
+        {
+            return DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out utc);
+        }
+
+        public static void GetFreeGames(out List<FreeOffer> current, out List<FreeOffer> upcoming)
+        {
+            string country = "US";
+            try { country = RegionInfo.CurrentRegion.TwoLetterISORegionName; } catch { }
+            var root = Net.Json.DeserializeObject(Net.GetText(PromotionsUrl + "?locale=en-US&country=" + country + "&allowCountries=" + country));
+            var now = DateTime.UtcNow;
+            current = new List<FreeOffer>();
+            upcoming = new List<FreeOffer>();
+
+            foreach (var game in Net.List(Net.Path(root, "data", "Catalog", "searchStore", "elements")))
+            {
+                foreach (var kind in new[] { "promotionalOffers", "upcomingPromotionalOffers" })
+                {
+                    DateTime endUtc = DateTime.MinValue;
+                    bool match = false;
+                    foreach (var group in Net.List(Net.Path(game, "promotions", kind)))
+                        foreach (var offer in Net.List(Net.Path(group, "promotionalOffers")))
+                        {
+                            DateTime start, end;
+                            if (!TryDate(Net.Str(offer, "startDate"), out start) || !TryDate(Net.Str(offer, "endDate"), out end)) continue;
+                            if (Net.Str(offer, "discountSetting", "discountPercentage") != "0") continue;
+                            if (kind == "promotionalOffers" && !(start <= now && now <= end)) continue;
+                            if (kind == "upcomingPromotionalOffers" && start <= now) continue;
+                            match = true; endUtc = kind == "promotionalOffers" ? end : start;
+                        }
+                    if (!match) continue;
+
+                    // The store page. The listed id can be a placeholder ("Mystery Game"),
+                    // but the page always shows the real offer.
+                    string slug = null;
+                    foreach (var m in Net.List(Net.Path(game, "catalogNs", "mappings")))
+                        if (Net.Str(m, "pageType") == "productHome") { slug = Net.Str(m, "pageSlug"); break; }
+                    if (string.IsNullOrEmpty(slug)) slug = Net.Str(game, "productSlug");
+                    if (string.IsNullOrEmpty(slug)) slug = Net.Str(game, "urlSlug");
+
+                    string image = null;
+                    foreach (var type in new[] { "OfferImageWide", "DieselStoreFrontWide", "Thumbnail", "OfferImageTall" })
+                    {
+                        foreach (var img in Net.List(Net.Path(game, "keyImages")))
+                            if (Net.Str(img, "type") == type) { image = Net.Str(img, "url"); break; }
+                        if (image != null) break;
+                    }
+
+                    var item = new FreeOffer
+                    {
+                        Title = Net.Str(game, "title"),
+                        Namespace = Net.Str(game, "namespace"),
+                        OfferId = Net.Str(game, "id"),
+                        Slug = slug,
+                        ImageUrl = image,
+                        EndUtc = endUtc
+                    };
+                    var list = kind == "promotionalOffers" ? current : upcoming;
+                    if (!list.Any(r => r.Key == item.Key)) list.Add(item);
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------
+    // What we opened, what the user claimed, settings.
+    // ------------------------------------------------------------------------------
+    public class SeenGame
+    {
+        public string Key, Title, Slug, ImageUrl;
+        public DateTime EndUtc;
+        public bool Claimed, Reminded;
+    }
+
+    public static class Store
     {
         public const string AppName = "DontForgetFreeEpicGames";
-        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-
         public static string Dir { get { return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName); } }
-        public static string Exe { get { return System.IO.Path.Combine(Dir, AppName + ".exe"); } }
-        public static string StateFile { get { return System.IO.Path.Combine(Dir, "opened.txt"); } }
+        static string StateFile { get { return System.IO.Path.Combine(Dir, "games.tsv"); } }
+        static string LegacyFile { get { return System.IO.Path.Combine(Dir, "opened.txt"); } }
+        static string SettingsFile { get { return System.IO.Path.Combine(Dir, "settings.ini"); } }
         public static string LogFile { get { return System.IO.Path.Combine(Dir, "log.txt"); } }
-        public static string Current { get { return Application.ExecutablePath; } }
 
-        public static bool IsInstalledCopy
+        public static Dictionary<string, SeenGame> Load()
         {
-            get { return string.Equals(System.IO.Path.GetFullPath(Current), System.IO.Path.GetFullPath(Exe), StringComparison.OrdinalIgnoreCase); }
+            var d = new Dictionary<string, SeenGame>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(StateFile))
+                foreach (var line in File.ReadAllLines(StateFile))
+                {
+                    var p = line.Split('\t');
+                    if (p.Length < 7) continue;
+                    long ticks;
+                    long.TryParse(p[4], out ticks);
+                    d[p[0]] = new SeenGame
+                    {
+                        Key = p[0], Title = p[1], Slug = p[2], ImageUrl = p[3],
+                        EndUtc = new DateTime(ticks, DateTimeKind.Utc), Claimed = p[5] == "1", Reminded = p[6] == "1"
+                    };
+                }
+            // v2.0 kept only a list of opened keys: treat those as claimed.
+            if (File.Exists(LegacyFile))
+            {
+                foreach (var k in File.ReadAllLines(LegacyFile).Select(x => x.Trim()).Where(x => x != ""))
+                    if (!d.ContainsKey(k)) d[k] = new SeenGame { Key = k, Title = "", Slug = "", ImageUrl = "", Claimed = true };
+                Save(d);
+                try { File.Delete(LegacyFile); } catch { }
+            }
+            return d;
         }
 
-        // Copies the exe to %LOCALAPPDATA% and adds it to startup, so the download can be deleted.
-        public static void InstallAndStart()
+        static string Clean(string s) { return (s ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' '); }
+
+        public static void Save(Dictionary<string, SeenGame> d)
         {
             Directory.CreateDirectory(Dir);
-            File.Copy(Current, Exe, true);
-            using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
-                k.SetValue(AppName, "\"" + Exe + "\"");
-            Process.Start(Exe, "--first-run");
+            File.WriteAllLines(StateFile, d.Values.Select(g => string.Join("\t",
+                Clean(g.Key), Clean(g.Title), Clean(g.Slug), Clean(g.ImageUrl), g.EndUtc.Ticks.ToString(CultureInfo.InvariantCulture),
+                g.Claimed ? "1" : "0", g.Reminded ? "1" : "0")));
         }
 
-        public static void Uninstall()
+        public static string Setting(string name, string fallback)
         {
-            using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true))
-                if (k != null) k.DeleteValue(AppName, false);
-            // The running exe cannot delete itself: let cmd remove the folder after we exit.
-            var psi = new ProcessStartInfo("cmd.exe",
-                "/c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + Dir + "\"")
-            { CreateNoWindow = true, UseShellExecute = false };
-            Process.Start(psi);
+            if (!File.Exists(SettingsFile)) return fallback;
+            foreach (var line in File.ReadAllLines(SettingsFile))
+            {
+                int i = line.IndexOf('=');
+                if (i > 0 && line.Substring(0, i).Trim() == name) return line.Substring(i + 1).Trim();
+            }
+            return fallback;
         }
 
-        public static HashSet<string> LoadOpened()
-        {
-            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (File.Exists(StateFile)) foreach (var l in File.ReadAllLines(StateFile)) if (l.Trim() != "") set.Add(l.Trim());
-            return set;
-        }
-
-        public static void SaveOpened(IEnumerable<string> keys)
+        public static void SetSetting(string name, string value)
         {
             Directory.CreateDirectory(Dir);
-            File.AppendAllLines(StateFile, keys);
+            var lines = File.Exists(SettingsFile) ? File.ReadAllLines(SettingsFile).Where(l => !l.StartsWith(name + "=")).ToList() : new List<string>();
+            lines.Add(name + "=" + value);
+            File.WriteAllLines(SettingsFile, lines);
         }
 
         public static void Log(string line)
@@ -192,14 +276,287 @@ namespace DontForgetFreeEpicGames
             {
                 Directory.CreateDirectory(Dir);
                 File.AppendAllText(LogFile, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + Environment.NewLine);
-                var fi = new FileInfo(LogFile);
-                if (fi.Length > 200 * 1024) // keep the log small
+                if (new FileInfo(LogFile).Length > 200 * 1024)
                 {
                     var lines = File.ReadAllLines(LogFile);
                     File.WriteAllLines(LogFile, lines.Skip(lines.Length / 2));
                 }
             }
             catch { }
+        }
+    }
+
+    // ------------------------------------------------------------------------------
+    // Install location and startup entry.
+    // ------------------------------------------------------------------------------
+    public static class Install
+    {
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        public static string Exe { get { return System.IO.Path.Combine(Store.Dir, Store.AppName + ".exe"); } }
+        public static string Current { get { return Application.ExecutablePath; } }
+
+        public static bool IsInstalledCopy
+        {
+            get { return string.Equals(System.IO.Path.GetFullPath(Current), System.IO.Path.GetFullPath(Exe), StringComparison.OrdinalIgnoreCase); }
+        }
+
+        public static void InstallAndStart()
+        {
+            Directory.CreateDirectory(Store.Dir);
+            File.Copy(Current, Exe, true);
+            using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+                k.SetValue(Store.AppName, "\"" + Exe + "\"");
+            Process.Start(Exe, "--first-run");
+        }
+
+        public static void Uninstall()
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                if (k != null) k.DeleteValue(Store.AppName, false);
+            // The running exe cannot delete itself: let cmd remove the folder after we exit.
+            Process.Start(new ProcessStartInfo("cmd.exe",
+                "/c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + Store.Dir + "\"")
+            { CreateNoWindow = true, UseShellExecute = false });
+        }
+
+        public static bool LauncherInstalled
+        {
+            get
+            {
+                using (var k = Registry.ClassesRoot.OpenSubKey(@"com.epicgames.launcher\shell\open\command"))
+                    return k != null;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------
+    // Self-update from GitHub releases. The download is accepted only if its SHA-256
+    // matches the digest GitHub publishes for the release asset and its assembly version
+    // matches the release tag.
+    // ------------------------------------------------------------------------------
+    public static class Updater
+    {
+        const string LatestApi = "https://api.github.com/repos/Brensvenka/dont-forget-to-take-free-epic-games/releases/latest";
+
+        public static Version CurrentVersion { get { return Assembly.GetExecutingAssembly().GetName().Version; } }
+
+        // Returns the path of a verified new exe, or null if there is nothing to update.
+        public static string DownloadIfNewer()
+        {
+            var rel = Net.Json.DeserializeObject(Net.GetText(LatestApi));
+            string tag = (Net.Str(rel, "tag_name") ?? "").TrimStart('v', 'V');
+            Version latest;
+            if (!Version.TryParse(tag, out latest)) return null;
+            var cur = CurrentVersion;
+            if (new Version(latest.Major, latest.Minor, Math.Max(latest.Build, 0)) <= new Version(cur.Major, cur.Minor, Math.Max(cur.Build, 0))) return null;
+
+            foreach (var asset in Net.List(Net.Path(rel, "assets")))
+            {
+                if (Net.Str(asset, "name") != Store.AppName + ".exe") continue;
+                string digest = Net.Str(asset, "digest") ?? "";
+                if (!digest.StartsWith("sha256:")) throw new Exception("release has no sha256 digest");
+                byte[] data = Net.GetBytes(Net.Str(asset, "browser_download_url"));
+                string hash;
+                using (var sha = SHA256.Create())
+                    hash = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+                if (hash != digest.Substring(7).ToLowerInvariant()) throw new Exception("sha256 mismatch");
+
+                string path = System.IO.Path.Combine(Store.Dir, "update.exe");
+                File.WriteAllBytes(path, data);
+                var v = AssemblyName.GetAssemblyName(path).Version;
+                if (v.Major != latest.Major || v.Minor != latest.Minor || v.Build != Math.Max(latest.Build, 0))
+                {
+                    File.Delete(path);
+                    throw new Exception("version in exe does not match the release tag");
+                }
+                return path;
+            }
+            return null;
+        }
+
+        // A running exe can be renamed but not overwritten: swap the files, start the new one.
+        public static void Apply(string newExe)
+        {
+            string old = System.IO.Path.Combine(Store.Dir, "old.exe");
+            if (File.Exists(old)) File.Delete(old);
+            File.Move(Install.Exe, old);
+            File.Move(newExe, Install.Exe);
+            Process.Start(Install.Exe, "--updated");
+        }
+
+        public static void CleanupOld()
+        {
+            try
+            {
+                string old = System.IO.Path.Combine(Store.Dir, "old.exe");
+                if (File.Exists(old)) File.Delete(old);
+            }
+            catch { }
+        }
+    }
+
+    // ------------------------------------------------------------------------------
+    // The card: same look as the project card (dark wine, weave border, cream text).
+    // ------------------------------------------------------------------------------
+    public class GameCard : Form
+    {
+        static readonly Color Bg = Color.FromArgb(40, 21, 27);
+        static readonly Color Line = Color.FromArgb(88, 53, 47);
+        static readonly Color Cream = Color.FromArgb(234, 208, 162);
+        static readonly Color Muted = Color.FromArgb(201, 182, 155);
+        static readonly Color Gold = Color.FromArgb(191, 132, 43);
+        static readonly Color Wine = Color.FromArgb(166, 31, 41);
+
+        const int W = 380, Pad = 16, ImgH = 200;
+        Image cover;
+        readonly string tag, title, sub;
+        readonly Rectangle closeRect, primaryRect, secondaryRect;
+        readonly string primaryText, secondaryText;
+        int hover = -1; // 0 close, 1 primary, 2 secondary
+        public event EventHandler Primary, Secondary;
+        readonly System.Windows.Forms.Timer autoClose = new System.Windows.Forms.Timer();
+
+        public GameCard(string tag, string title, string sub, string imageUrl, string primaryText, string secondaryText, int autoCloseSeconds)
+        {
+            this.tag = tag; this.title = title; this.sub = sub;
+            this.primaryText = primaryText; this.secondaryText = secondaryText;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            DoubleBuffered = true;
+            BackColor = Bg;
+            int h = 14 + ImgH + 112 + 44 + 14;
+            Size = new Size(W, h);
+            var wa = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(wa.Right - W - 16, wa.Bottom - h - 16);
+
+            closeRect = new Rectangle(W - 34, 22, 24, 24);
+            int by = h - 14 - 16 - 36;
+            primaryRect = new Rectangle(Pad, by, secondaryText == null ? W - 2 * Pad : 200, 36);
+            secondaryRect = new Rectangle(Pad + 210, by, W - 2 * Pad - 210, 36);
+
+            MouseMove += (s, e) =>
+            {
+                int hv = closeRect.Contains(e.Location) ? 0 : primaryRect.Contains(e.Location) ? 1 : (secondaryText != null && secondaryRect.Contains(e.Location)) ? 2 : -1;
+                if (hv != hover) { hover = hv; Cursor = hv >= 0 ? Cursors.Hand : Cursors.Default; Invalidate(); }
+            };
+            MouseLeave += (s, e) => { hover = -1; Invalidate(); };
+            MouseClick += (s, e) =>
+            {
+                if (closeRect.Contains(e.Location)) Close();
+                else if (primaryRect.Contains(e.Location)) { if (Primary != null) Primary(this, EventArgs.Empty); Close(); }
+                else if (secondaryText != null && secondaryRect.Contains(e.Location)) { if (Secondary != null) Secondary(this, EventArgs.Empty); Close(); }
+            };
+
+            if (autoCloseSeconds > 0)
+            {
+                autoClose.Interval = autoCloseSeconds * 1000;
+                autoClose.Tick += (s, e) => { if (!Bounds.Contains(Cursor.Position)) Close(); };
+                autoClose.Start();
+            }
+
+            if (!string.IsNullOrEmpty(imageUrl))
+            {
+                var ui = SynchronizationContext.Current;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try
+                    {
+                        var bytes = Net.GetBytes(imageUrl + (imageUrl.Contains("?") ? "&" : "?") + "w=760&h=400&resize=1");
+                        var img = Image.FromStream(new MemoryStream(bytes));
+                        ui.Post(delegate { if (!IsDisposed) { cover = img; Invalidate(); } }, null);
+                    }
+                    catch { }
+                });
+            }
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get { var cp = base.CreateParams; cp.ExStyle |= 0x80; /* WS_EX_TOOLWINDOW: no alt-tab */ return cp; }
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            autoClose.Stop();
+            if (cover != null) cover.Dispose();
+            base.OnFormClosed(e);
+        }
+
+        static void Weave(Graphics g, int y, int width)
+        {
+            using (var pen = new Pen(Wine, 1.6f))
+            using (var dot = new SolidBrush(Color.FromArgb(180, Cream)))
+            {
+                g.DrawLine(pen, 10, y, width - 10, y);
+                for (int x = 22; x < width - 16; x += 26)
+                {
+                    g.FillPolygon(dot, new[] { new Point(x, y - 3), new Point(x + 3, y), new Point(x, y + 3), new Point(x - 3, y) });
+                    g.DrawPolygon(pen, new[] { new Point(x, y - 6), new Point(x + 6, y), new Point(x, y + 6), new Point(x - 6, y) });
+                }
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            using (var border = new Pen(Line)) g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
+            Weave(g, 8, Width);
+            Weave(g, Height - 8, Width);
+
+            var imgRect = new Rectangle(Pad, 18, W - 2 * Pad, ImgH - 8);
+            if (cover != null)
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                // cover-fit
+                float scale = Math.Max((float)imgRect.Width / cover.Width, (float)imgRect.Height / cover.Height);
+                var src = new RectangleF((cover.Width - imgRect.Width / scale) / 2, (cover.Height - imgRect.Height / scale) / 2, imgRect.Width / scale, imgRect.Height / scale);
+                g.DrawImage(cover, imgRect, src, GraphicsUnit.Pixel);
+            }
+            else using (var b = new SolidBrush(Color.FromArgb(60, Wine))) g.FillRectangle(b, imgRect);
+            using (var p = new Pen(Line)) g.DrawRectangle(p, imgRect);
+
+            // close button
+            using (var b = new SolidBrush(Color.FromArgb(hover == 0 ? 230 : 170, Bg))) g.FillEllipse(b, closeRect);
+            using (var p = new Pen(Cream, 1.8f))
+            {
+                g.DrawLine(p, closeRect.X + 8, closeRect.Y + 8, closeRect.Right - 8, closeRect.Bottom - 8);
+                g.DrawLine(p, closeRect.Right - 8, closeRect.Y + 8, closeRect.X + 8, closeRect.Bottom - 8);
+            }
+
+            int y = 18 + ImgH + 4;
+            using (var f = new Font("Consolas", 9f))
+            using (var b = new SolidBrush(Muted)) g.DrawString(tag.ToUpperInvariant(), f, b, Pad - 2, y);
+            using (var f = new Font("Segoe UI Semibold", 15f))
+            using (var b = new SolidBrush(Cream))
+                g.DrawString(title, f, b, new RectangleF(Pad - 3, y + 18, W - 2 * Pad, 56), new StringFormat { Trimming = StringTrimming.EllipsisCharacter });
+            using (var f = new Font("Segoe UI", 10f))
+            using (var b = new SolidBrush(Muted)) g.DrawString(sub, f, b, Pad - 2, y + 76);
+
+            DrawButton(g, primaryRect, primaryText, true, hover == 1);
+            if (secondaryText != null) DrawButton(g, secondaryRect, secondaryText, false, hover == 2);
+        }
+
+        static void DrawButton(Graphics g, Rectangle r, string text, bool filled, bool hot)
+        {
+            using (var path = new GraphicsPath())
+            {
+                int d = 6;
+                path.AddArc(r.X, r.Y, d, d, 180, 90); path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+                path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+                if (filled) using (var b = new SolidBrush(hot ? Color.FromArgb(214, 152, 60) : Gold)) g.FillPath(b, path);
+                else if (hot) using (var b = new SolidBrush(Color.FromArgb(40, Cream))) g.FillPath(b, path);
+                using (var p = new Pen(filled ? Gold : Cream, 1.4f)) g.DrawPath(p, path);
+            }
+            using (var f = new Font("Segoe UI Semibold", 10.5f))
+            using (var b = new SolidBrush(filled ? Bg : Cream))
+                g.DrawString(text, f, b, r, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
         }
     }
 
@@ -217,57 +574,76 @@ namespace DontForgetFreeEpicGames
 
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
-        readonly ToolStripMenuItem statusItem = new ToolStripMenuItem("Starting...") { Enabled = false };
-        readonly ToolStripMenuItem pauseItem = new ToolStripMenuItem("Pause");
+        readonly ToolStripMenuItem statusItem = new ToolStripMenuItem("") { Enabled = false };
+        readonly ToolStripMenuItem nextItem = new ToolStripMenuItem("") { Enabled = false, Visible = false };
+        readonly ToolStripMenuItem pauseItem = new ToolStripMenuItem(L.T("Pause", "Duraklat"));
+        readonly ToolStripMenuItem launcherItem = new ToolStripMenuItem(L.T("Open in Epic Games Launcher", "Epic Games Launcher'da aç"));
+        readonly ToolStripMenuItem claimedMenu = new ToolStripMenuItem(L.T("I got it", "Aldım"));
         readonly SynchronizationContext ui;
 
-        DateTime lastCheck = DateTime.MinValue;
-        DateTime retryAt = DateTime.MaxValue;
-        DateTime startupCheckAt;
+        Dictionary<string, SeenGame> seen;
+        List<FreeOffer> current = new List<FreeOffer>();
+        DateTime lastCheck, retryAt = DateTime.MaxValue, startupCheckAt, nextUpdateCheck;
         bool paused, checking;
-        List<string> lastUrls = new List<string>();
 
-        public TrayApp(bool firstRun)
+        public TrayApp(bool firstRun, bool updated)
         {
             ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+            seen = Store.Load();
+            Updater.CleanupOld();
 
             tray.Icon = Icon.ExtractAssociatedIcon(Install.Current);
             tray.Text = "Don't Forget to Take Free Epic Games";
             var menu = new ContextMenuStrip();
-            menu.Items.Add(new ToolStripMenuItem("Don't Forget to Take Free Epic Games") { Enabled = false });
+            menu.Items.Add(new ToolStripMenuItem("Don't Forget to Take Free Epic Games  v" + Updater.CurrentVersion.ToString(3)) { Enabled = false });
             menu.Items.Add(statusItem);
+            menu.Items.Add(nextItem);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Check now", null, delegate { StartCheck(true); });
-            menu.Items.Add("Open free games page", null, delegate { Open("https://store.epicgames.com/free-games"); });
+            menu.Items.Add(L.T("Show current free game", "Şu anki bedava oyunu göster"), null, delegate { ShowCurrent(); });
+            menu.Items.Add(claimedMenu);
+            menu.Items.Add(L.T("Check now", "Şimdi kontrol et"), null, delegate { StartCheck(true); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(launcherItem);
+            launcherItem.CheckOnClick = true;
+            launcherItem.Checked = UseLauncher;
+            launcherItem.Enabled = Install.LauncherInstalled;
+            launcherItem.CheckedChanged += delegate { Store.SetSetting("launcher", launcherItem.Checked ? "1" : "0"); };
             menu.Items.Add(pauseItem);
             pauseItem.Click += delegate { TogglePause(); };
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Exit (starts again at next sign-in)", null, delegate { ExitApp(); });
-            menu.Items.Add("Uninstall", null, delegate { AskUninstall(); });
+            menu.Items.Add(L.T("Exit (starts again at next sign-in)", "Kapat (sonraki açılışta yine başlar)"), null, delegate { ExitApp(); });
+            menu.Items.Add(L.T("Uninstall", "Kaldır"), null, delegate { AskUninstall(); });
+            menu.Opening += delegate { RefreshClaimedMenu(); };
             tray.ContextMenuStrip = menu;
-            tray.BalloonTipClicked += delegate { OpenLast(); };
-            tray.DoubleClick += delegate { OpenLast(); };
+            tray.DoubleClick += delegate { ShowCurrent(); };
             tray.Visible = true;
 
-            // Give the network a moment after sign-in, then check once. That check also
-            // covers every slot missed while the PC was off.
             lastCheck = DateTime.Now;
-            startupCheckAt = DateTime.Now.AddSeconds(firstRun ? 3 : 60);
+            startupCheckAt = DateTime.Now.AddSeconds(firstRun || updated ? 3 : 60);
+            nextUpdateCheck = DateTime.Now.AddMinutes(updated ? 60 * 24 : 2);
             timer.Interval = 20000;
             timer.Tick += delegate { Tick(); };
             timer.Start();
 
             if (firstRun)
-                tray.ShowBalloonTip(8000, "Installed",
-                    "I'm in the tray and start with Windows. When a free game appears, its checkout page opens. Right-click me for options.",
-                    ToolTipIcon.Info);
-            SetStatus("Waiting for first check");
+                Card(L.T("Installed", "Kuruldu"), L.T("I'm in the tray", "Tepsideyim"),
+                     L.T("I start with Windows and show you every free game. Right-click my 🎁 icon for options.",
+                         "Windows'la açılırım, her bedava oyunu sana gösteririm. Seçenekler için 🎁 simgeme sağ tıkla."),
+                     null, L.T("OK", "Tamam"), null, 20, null, null);
+            if (updated)
+                tray.ShowBalloonTip(5000, "Don't Forget to Take Free Epic Games",
+                    string.Format(L.T("Updated to v{0}.", "v{0} sürümüne güncellendi."), Updater.CurrentVersion.ToString(3)), ToolTipIcon.Info);
+            SetStatus(L.T("Waiting for first check", "İlk kontrol bekleniyor"));
         }
+
+        bool UseLauncher { get { return Install.LauncherInstalled && Store.Setting("launcher", "1") == "1"; } }
 
         void Tick()
         {
-            if (paused || checking) return;
             var now = DateTime.Now;
+            if (now >= nextUpdateCheck) { nextUpdateCheck = now.AddHours(24); StartUpdateCheck(); }
+            if (paused || checking) return;
+            RemindIfEnding();
             if (now >= startupCheckAt) { startupCheckAt = DateTime.MaxValue; StartCheck(false); return; }
             if (now >= retryAt) { retryAt = DateTime.MaxValue; StartCheck(false); return; }
             // Run if a slot passed since the last check (also covers sleep / PC turned on later).
@@ -279,93 +655,195 @@ namespace DontForgetFreeEpicGames
             }
         }
 
+        // ---- checking ---------------------------------------------------------------
         void StartCheck(bool manual)
         {
             if (checking) return;
             checking = true;
-            SetStatus("Checking...");
+            SetStatus(L.T("Checking...", "Kontrol ediliyor..."));
             ThreadPool.QueueUserWorkItem(delegate
             {
-                List<FreeOffer> games = null;
+                List<FreeOffer> cur = null, next = null;
                 Exception error = null;
-                try { games = EpicStore.GetCurrentFreeGames(); }
+                try { EpicStore.GetFreeGames(out cur, out next); }
                 catch (Exception ex) { error = ex; }
-                ui.Post(delegate { FinishCheck(games, error, manual); }, null);
+                ui.Post(delegate { FinishCheck(cur, next, error, manual); }, null);
             });
         }
 
-        void FinishCheck(List<FreeOffer> games, Exception error, bool manual)
+        void FinishCheck(List<FreeOffer> cur, List<FreeOffer> next, Exception error, bool manual)
         {
             checking = false;
+            lastCheck = DateTime.Now;
             if (error != null)
             {
                 // Epic is often overloaded right at release: try again in 5 minutes.
                 retryAt = DateTime.Now.AddMinutes(5);
-                lastCheck = DateTime.Now;
-                Install.Log("check failed: " + error.Message);
-                SetStatus("Epic did not answer, retrying at " + retryAt.ToString("HH:mm"));
-                if (manual) tray.ShowBalloonTip(5000, "Epic did not answer", "I'll try again in 5 minutes.", ToolTipIcon.Warning);
+                Store.Log("check failed: " + error.Message);
+                SetStatus(string.Format(L.T("Epic did not answer, retrying at {0}", "Epic cevap vermedi, {0}'de tekrar"), retryAt.ToString("HH:mm")));
                 return;
             }
-            lastCheck = DateTime.Now;
-            var opened = Install.LoadOpened();
-            var fresh = games.Where(g => !opened.Contains(g.Key)).ToList();
-            Install.Log("check ok: free now = [" + string.Join(", ", games.Select(g => g.Title)) + "], new = " + fresh.Count);
+            current = cur;
+            Store.Log("check ok: free now = [" + string.Join(", ", cur.Select(g => g.Title)) + "], next = [" + string.Join(", ", next.Select(g => g.Title)) + "]");
 
-            if (fresh.Count > 0)
+            nextItem.Visible = next.Count > 0;
+            if (next.Count > 0)
+                nextItem.Text = Trim(string.Format(L.T("Next: {0} ({1})", "Sıradaki: {0} ({1})"),
+                    string.Join(", ", next.Select(g => g.Title)), next[0].EndUtc.ToLocalTime().ToString("ddd HH:mm")), 70);
+
+            var fresh = cur.Where(g => !seen.ContainsKey(g.Key)).ToList();
+            foreach (var g in fresh)
+                seen[g.Key] = new SeenGame { Key = g.Key, Title = g.Title, Slug = g.Slug, ImageUrl = g.ImageUrl, EndUtc = g.EndUtc };
+            foreach (var g in cur) // keep titles, images and end dates fresh
             {
-                lastUrls = fresh.Select(g => g.PageUrl).Distinct().ToList();
-                foreach (var u in lastUrls) Open(u);
-                Install.SaveOpened(fresh.Select(g => g.Key));
-                string names = string.Join(", ", fresh.Select(g => g.Title));
-                tray.ShowBalloonTip(15000, "Free game ready", names + "\nIn your browser: press \"Get\", then \"Place Order\".", ToolTipIcon.Info);
-                SetStatus("Opened: " + names);
+                SeenGame s;
+                if (seen.TryGetValue(g.Key, out s)) { s.Title = g.Title; s.Slug = g.Slug; s.ImageUrl = g.ImageUrl; s.EndUtc = g.EndUtc; }
             }
-            else
+            Store.Save(seen);
+
+            foreach (var g in fresh)
             {
-                string names = games.Count == 0 ? "none" : string.Join(", ", games.Select(g => g.Title));
-                SetStatus("Checked " + lastCheck.ToString("HH:mm") + " - free now: " + names);
-                if (manual)
-                    tray.ShowBalloonTip(5000, "Nothing new",
-                        games.Count == 0 ? "No free game right now." : "Already opened: " + names + ". Double-click the icon to open it again.",
-                        ToolTipIcon.Info);
-                if (lastUrls.Count == 0) lastUrls = games.Select(g => g.PageUrl).Distinct().ToList();
+                OpenGame(g.Slug);
+                ShowGameCard(seen[g.Key], L.T("Free game", "Bedava oyun"));
+            }
+
+            if (fresh.Count > 0) SetStatus(L.T("New: ", "Yeni: ") + string.Join(", ", fresh.Select(g => g.Title)));
+            else SetStatus(string.Format(L.T("Checked {0}", "{0} kontrol edildi"), lastCheck.ToString("HH:mm"))
+                + (cur.Count > 0 ? " - " + string.Join(", ", cur.Select(g => g.Title)) : ""));
+
+            if (manual && fresh.Count == 0) ShowCurrent();
+        }
+
+        // ---- reminders --------------------------------------------------------------
+        void RemindIfEnding()
+        {
+            var now = DateTime.UtcNow;
+            bool changed = false;
+            foreach (var g in seen.Values.Where(x => !x.Claimed && !x.Reminded && x.EndUtc > now && x.EndUtc - now <= TimeSpan.FromHours(24)).ToList())
+            {
+                g.Reminded = true; changed = true;
+                ShowGameCard(g, L.T("Ends soon - did you take it?", "Bitiyor - aldın mı?"));
+            }
+            if (changed) Store.Save(seen);
+        }
+
+        // ---- UI ---------------------------------------------------------------------
+        void ShowGameCard(SeenGame g, string tag)
+        {
+            string sub = g.EndUtc > DateTime.UtcNow
+                ? string.Format(L.T("Free until {0} · {1}", "{0}'e kadar bedava · {1}"), g.EndUtc.ToLocalTime().ToString("ddd HH:mm"), L.Remaining(g.EndUtc - DateTime.UtcNow))
+                : L.T("Free now", "Şu an bedava");
+            if (g.Claimed) sub = L.T("You already took this one ✓", "Bunu zaten aldın ✓");
+            Card(tag, g.Title, sub, g.ImageUrl,
+                L.T("Get it", "Hemen al"), g.Claimed ? null : L.T("I got it ✓", "Aldım ✓"), 0,
+                delegate { OpenGame(g.Slug); },
+                delegate { MarkClaimed(g.Key); });
+        }
+
+        void Card(string tag, string title, string sub, string image, string primary, string secondary, int autoClose, Action onPrimary, Action onSecondary)
+        {
+            var c = new GameCard(tag, title, sub, image, primary, secondary, autoClose);
+            if (onPrimary != null) c.Primary += delegate { onPrimary(); };
+            if (onSecondary != null) c.Secondary += delegate { onSecondary(); };
+            c.Show();
+        }
+
+        void ShowCurrent()
+        {
+            if (current.Count == 0)
+            {
+                if (lastCheck == DateTime.MinValue || checking) { StartCheck(true); return; }
+                tray.ShowBalloonTip(4000, "Don't Forget to Take Free Epic Games", L.T("No free game right now.", "Şu an bedava oyun yok."), ToolTipIcon.Info);
+                return;
+            }
+            foreach (var g in current)
+            {
+                SeenGame s;
+                if (!seen.TryGetValue(g.Key, out s)) s = new SeenGame { Key = g.Key, Title = g.Title, Slug = g.Slug, ImageUrl = g.ImageUrl, EndUtc = g.EndUtc };
+                ShowGameCard(s, L.T("Free now", "Şu an bedava"));
             }
         }
 
+        void RefreshClaimedMenu()
+        {
+            claimedMenu.DropDownItems.Clear();
+            var open = seen.Values.Where(g => !g.Claimed && g.EndUtc > DateTime.UtcNow).ToList();
+            claimedMenu.Visible = open.Count > 0;
+            foreach (var g in open)
+            {
+                var key = g.Key;
+                claimedMenu.DropDownItems.Add(g.Title, null, delegate { MarkClaimed(key); });
+            }
+        }
+
+        void MarkClaimed(string key)
+        {
+            SeenGame g;
+            if (seen.TryGetValue(key, out g)) { g.Claimed = true; Store.Save(seen); Store.Log("claimed: " + g.Title); }
+        }
+
+        void OpenGame(string slug)
+        {
+            string web = string.IsNullOrEmpty(slug) ? "https://store.epicgames.com/free-games" : "https://store.epicgames.com/p/" + slug;
+            string launcher = string.IsNullOrEmpty(slug) ? "com.epicgames.launcher://store/free-games" : "com.epicgames.launcher://store/p/" + slug;
+            if (UseLauncher)
+            {
+                try { Process.Start(launcher); return; }
+                catch (Exception ex) { Store.Log("launcher open failed: " + ex.Message); }
+            }
+            try { Process.Start(web); } catch (Exception ex) { Store.Log("open failed: " + ex.Message); }
+        }
+
+        // ---- updates ----------------------------------------------------------------
+        void StartUpdateCheck()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string path = null;
+                try { path = Updater.DownloadIfNewer(); }
+                catch (Exception ex) { Store.Log("update check failed: " + ex.Message); }
+                if (path != null) ui.Post(delegate { ApplyUpdate(path); }, null);
+            });
+        }
+
+        void ApplyUpdate(string path)
+        {
+            if (checking) { nextUpdateCheck = DateTime.Now.AddMinutes(5); return; }
+            try
+            {
+                Store.Log("updating from v" + Updater.CurrentVersion.ToString(3));
+                Updater.Apply(path);
+                ExitApp();
+            }
+            catch (Exception ex) { Store.Log("update failed: " + ex.Message); }
+        }
+
+        // ---- misc -------------------------------------------------------------------
         void TogglePause()
         {
             paused = !paused;
-            pauseItem.Text = paused ? "Resume" : "Pause";
-            SetStatus(paused ? "Paused" : "Resumed");
+            pauseItem.Text = paused ? L.T("Resume", "Devam et") : L.T("Pause", "Duraklat");
+            SetStatus(paused ? L.T("Paused", "Duraklatıldı") : L.T("Resumed", "Devam ediyor"));
         }
+
+        static string Trim(string s, int n) { return s.Length > n ? s.Substring(0, n - 3) + "..." : s; }
 
         void SetStatus(string s)
         {
-            statusItem.Text = s.Length > 60 ? s.Substring(0, 57) + "..." : s;
-            string tip = "Free Epic Games - " + s;
-            tray.Text = tip.Length > 63 ? tip.Substring(0, 60) + "..." : tip; // NotifyIcon limit
-        }
-
-        void OpenLast()
-        {
-            if (lastUrls.Count == 0) Open("https://store.epicgames.com/free-games");
-            else foreach (var u in lastUrls) Open(u);
-        }
-
-        static void Open(string url)
-        {
-            try { Process.Start(url); } catch (Exception ex) { Install.Log("open failed: " + ex.Message); }
+            statusItem.Text = Trim(s, 70);
+            tray.Text = Trim("Free Epic Games - " + s, 63); // NotifyIcon limit
         }
 
         void AskUninstall()
         {
             var r = MessageBox.Show(
-                "Remove Don't Forget to Take Free Epic Games from this computer?\n\nIt stops, removes itself from startup and deletes its files.",
-                "Uninstall", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                L.T("Remove Don't Forget to Take Free Epic Games from this computer?\n\nIt stops, removes itself from startup and deletes its files.",
+                    "Don't Forget to Take Free Epic Games bu bilgisayardan kaldırılsın mı?\n\nDurur, açılıştan çıkar ve dosyalarını siler."),
+                L.T("Uninstall", "Kaldır"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (r != DialogResult.Yes) return;
             Install.Uninstall();
-            MessageBox.Show("Removed. You can also delete the file you downloaded.", "Uninstall", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(L.T("Removed. You can also delete the file you downloaded.", "Kaldırıldı. İndirdiğin dosyayı da silebilirsin."),
+                L.T("Uninstall", "Kaldır"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             ExitApp();
         }
 
@@ -385,16 +863,38 @@ namespace DontForgetFreeEpicGames
         {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
-            // Console test mode: prints what would be opened, changes nothing.
+            // Console test modes: print, change nothing.
             if (args.Contains("--dry-run"))
             {
-                var games = EpicStore.GetCurrentFreeGames();
-                foreach (var g in games) Console.WriteLine(g.Title + "  " + g.Key + "  " + g.PageUrl);
+                List<FreeOffer> cur, next;
+                EpicStore.GetFreeGames(out cur, out next);
+                foreach (var g in cur) Console.WriteLine("NOW   " + g.Title + "  ends " + g.EndUtc.ToString("u") + "  " + g.WebUrl + "  img=" + (g.ImageUrl != null));
+                foreach (var g in next) Console.WriteLine("NEXT  " + g.Title + "  starts " + g.EndUtc.ToString("u"));
+                Console.WriteLine("launcher installed: " + Install.LauncherInstalled);
+                return 0;
+            }
+            if (args.Contains("--check-update"))
+            {
+                Console.WriteLine("current v" + Updater.CurrentVersion);
+                Console.WriteLine("verified update: " + (Updater.DownloadIfNewer() ?? "none"));
                 return 0;
             }
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+
+            if (args.Contains("--preview-card"))
+            {
+                List<FreeOffer> cur, next;
+                EpicStore.GetFreeGames(out cur, out next);
+                var g = cur.First();
+                var c = new GameCard(L.T("Free game", "Bedava oyun"), g.Title,
+                    string.Format(L.T("Free until {0} · {1}", "{0}'e kadar bedava · {1}"), g.EndUtc.ToLocalTime().ToString("ddd HH:mm"), L.Remaining(g.EndUtc - DateTime.UtcNow)),
+                    g.ImageUrl, L.T("Get it", "Hemen al"), L.T("I got it ✓", "Aldım ✓"), 0);
+                c.FormClosed += delegate { Application.Exit(); };
+                Application.Run(c);
+                return 0;
+            }
 
             // Double-clicked from Downloads: install (or update) a copy in %LOCALAPPDATA%,
             // start it, and quit this one.
@@ -402,7 +902,7 @@ namespace DontForgetFreeEpicGames
             {
                 try
                 {
-                    foreach (var p in Process.GetProcessesByName(Install.AppName))
+                    foreach (var p in Process.GetProcessesByName(Store.AppName))
                     {
                         if (p.Id == Process.GetCurrentProcess().Id) continue;
                         try { p.Kill(); p.WaitForExit(5000); } catch { }
@@ -421,8 +921,9 @@ namespace DontForgetFreeEpicGames
             bool created;
             using (var mutex = new Mutex(true, @"Local\DontForgetFreeEpicGames", out created))
             {
-                if (!created) return 0; // already running in the tray
-                Application.Run(new TrayApp(args.Contains("--first-run")));
+                // After a self-update the old instance may still be closing: wait for it.
+                if (!created && !(args.Contains("--updated") && mutex.WaitOne(15000))) return 0;
+                Application.Run(new TrayApp(args.Contains("--first-run"), args.Contains("--updated")));
             }
             return 0;
         }

@@ -6,7 +6,9 @@ epic her hafta bedava oyun veriyor, ben de sürekli almayı unutuyordum. artık 
 
 ## ne yapıyor
 
-saatin yanındaki tepside duran minicik bir uygulama (100 kb'tan küçük). epic mağazasına yeni bedava oyun gelince oyunun sayfasını tarayıcında açıyor ve bildirim gösteriyor. sen **al**'a, sonra **sipariş ver**'e basıyorsun. bitti
+saatin yanındaki tepside duran minicik bir uygulama (100 kb'tan küçük). epic mağazasına yeni bedava oyun gelince oyunun sayfasını açıyor (epic launcher kuruluysa orada, değilse tarayıcında) ve kapak görselli küçük bir kart gösteriyor. sen **al**'a, sonra **sipariş ver**'e basıyorsun. bitti
+
+karttaki **aldım ✓**'ya basmadıysan, oyunun bedavalığı bitmeden 24 saat önce bir kez daha hatırlatıyor. kendini bu repodan güncelliyor, windows'un türkçeyse türkçe konuşuyor
 
 19:01'de bakıyor (yeni oyunlar 19:00'da çıkıyor), epic yoğunsa diye 19:31'de bir daha, arada 6 saatte bir, bir de bilgisayarı her açtığında. her oyunu sadece bir kere açıyor
 
@@ -25,13 +27,13 @@ bu kadar. kendini `%LOCALAPPDATA%` içine kopyalıyor, windows'la birlikte açı
 
 🎁 simgesine sağ tıkla:
 
-- **check now**: şimdi kontrol et
-- **open free games page**: bedava oyunlar sayfasını aç
-- **pause / resume**: duraklat / devam
-- **exit**: kapat (sonraki açılışta yine başlar)
-- **uninstall**: kaldır (açılıştan çıkarır, dosyalarını siler)
-
-simgeye çift tıklayınca son oyunu tekrar açıyor
+- **şu anki bedava oyunu göster** (ya da simgeye çift tıkla)
+- **aldım** (hatırlatmayı durdurur)
+- **şimdi kontrol et**
+- **epic games launcher'da aç** (launcher kuruluysa varsayılan olarak açık)
+- **duraklat / devam et**
+- **kapat** (sonraki açılışta yine başlar)
+- **kaldır** (açılıştan çıkarır, dosyalarını siler)
 
 ## eski docker sürümü sende var mıydı?
 
