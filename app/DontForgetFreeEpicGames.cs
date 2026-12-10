@@ -27,8 +27,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Don't Forget to Take Free Epic Games")]
 [assembly: AssemblyProduct("Don't Forget to Take Free Epic Games")]
 [assembly: AssemblyDescription("Shows the weekly free Epic Games Store game and opens it for you to claim.")]
-[assembly: AssemblyVersion("2.1.0.0")]
-[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyFileVersion("2.2.0.0")]
 
 namespace DontForgetFreeEpicGames
 {
@@ -67,7 +67,7 @@ namespace DontForgetFreeEpicGames
     // ------------------------------------------------------------------------------
     static class Net
     {
-        public const string UserAgent = "DontForgetFreeEpicGames/2.1 (+https://github.com/Brensvenka/dont-forget-to-take-free-epic-games)";
+        public const string UserAgent = "DontForgetFreeEpicGames/2.2 (+https://github.com/Brensvenka/dont-forget-to-take-free-epic-games)";
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
         static HttpWebRequest Request(string url)
@@ -397,6 +397,7 @@ namespace DontForgetFreeEpicGames
 
     // ------------------------------------------------------------------------------
     // The card: same look as the project card (dark wine, weave border, cream text).
+    // Laid out in 96-DPI units and scaled to the screen, so it is sharp at 125/150/200%.
     // ------------------------------------------------------------------------------
     public class GameCard : Form
     {
@@ -407,46 +408,51 @@ namespace DontForgetFreeEpicGames
         static readonly Color Gold = Color.FromArgb(191, 132, 43);
         static readonly Color Wine = Color.FromArgb(166, 31, 41);
 
-        const int W = 380, Pad = 16, ImgH = 200;
+        // Layout in 96-DPI units.
+        const int W = 320, Pad = 14, PadTop = 20, ImgH = 150, Gap = 10, TagH = 16, TitleH = 24, SubH = 18, BtnH = 32, PadBottom = 20;
+        static int H { get { return PadTop + ImgH + Gap + TagH + TitleH + SubH + Gap + BtnH + PadBottom; } }
+
+        readonly float k; // screen scale (1.0 = 96 DPI)
         Image cover;
-        readonly string tag, title, sub;
-        readonly Rectangle closeRect, primaryRect, secondaryRect;
-        readonly string primaryText, secondaryText;
+        readonly string tag, title, sub, primaryText, secondaryText;
         int hover = -1; // 0 close, 1 primary, 2 secondary
         public event EventHandler Primary, Secondary;
         readonly System.Windows.Forms.Timer autoClose = new System.Windows.Forms.Timer();
+
+        static Rectangle CloseRect { get { return new Rectangle(W - Pad - 26, PadTop + 6, 20, 20); } }
+        static int BtnY { get { return H - PadBottom - BtnH; } }
+        Rectangle PrimaryRect { get { return new Rectangle(Pad, BtnY, secondaryText == null ? W - 2 * Pad : (W - 2 * Pad - 8) / 2, BtnH); } }
+        Rectangle SecondaryRect { get { int w = (W - 2 * Pad - 8) / 2; return new Rectangle(W - Pad - w, BtnY, w, BtnH); } }
 
         public GameCard(string tag, string title, string sub, string imageUrl, string primaryText, string secondaryText, int autoCloseSeconds)
         {
             this.tag = tag; this.title = title; this.sub = sub;
             this.primaryText = primaryText; this.secondaryText = secondaryText;
+            using (var g = CreateGraphics()) k = g.DpiX / 96f;
+            AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
             DoubleBuffered = true;
             BackColor = Bg;
-            int h = 14 + ImgH + 112 + 44 + 14;
-            Size = new Size(W, h);
+            Size = new Size(Px(W), Px(H));
             var wa = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(wa.Right - W - 16, wa.Bottom - h - 16);
-
-            closeRect = new Rectangle(W - 34, 22, 24, 24);
-            int by = h - 14 - 16 - 36;
-            primaryRect = new Rectangle(Pad, by, secondaryText == null ? W - 2 * Pad : 200, 36);
-            secondaryRect = new Rectangle(Pad + 210, by, W - 2 * Pad - 210, 36);
+            Location = new Point(wa.Right - Width - Px(12), wa.Bottom - Height - Px(12));
 
             MouseMove += (s, e) =>
             {
-                int hv = closeRect.Contains(e.Location) ? 0 : primaryRect.Contains(e.Location) ? 1 : (secondaryText != null && secondaryRect.Contains(e.Location)) ? 2 : -1;
+                var pt = Unscale(e.Location);
+                int hv = CloseRect.Contains(pt) ? 0 : PrimaryRect.Contains(pt) ? 1 : (secondaryText != null && SecondaryRect.Contains(pt)) ? 2 : -1;
                 if (hv != hover) { hover = hv; Cursor = hv >= 0 ? Cursors.Hand : Cursors.Default; Invalidate(); }
             };
             MouseLeave += (s, e) => { hover = -1; Invalidate(); };
             MouseClick += (s, e) =>
             {
-                if (closeRect.Contains(e.Location)) Close();
-                else if (primaryRect.Contains(e.Location)) { if (Primary != null) Primary(this, EventArgs.Empty); Close(); }
-                else if (secondaryText != null && secondaryRect.Contains(e.Location)) { if (Secondary != null) Secondary(this, EventArgs.Empty); Close(); }
+                var pt = Unscale(e.Location);
+                if (CloseRect.Contains(pt)) Close();
+                else if (PrimaryRect.Contains(pt)) { if (Primary != null) Primary(this, EventArgs.Empty); Close(); }
+                else if (secondaryText != null && SecondaryRect.Contains(pt)) { if (Secondary != null) Secondary(this, EventArgs.Empty); Close(); }
             };
 
             if (autoCloseSeconds > 0)
@@ -461,16 +467,20 @@ namespace DontForgetFreeEpicGames
                 var ui = SynchronizationContext.Current;
                 ThreadPool.QueueUserWorkItem(delegate
                 {
-                    try
-                    {
-                        var bytes = Net.GetBytes(imageUrl + (imageUrl.Contains("?") ? "&" : "?") + "w=760&h=400&resize=1");
-                        var img = Image.FromStream(new MemoryStream(bytes));
-                        ui.Post(delegate { if (!IsDisposed) { cover = img; Invalidate(); } }, null);
-                    }
-                    catch { }
+                    var img = LoadCover(imageUrl);
+                    if (img != null && ui != null) ui.Post(delegate { if (!IsDisposed) { cover = img; Invalidate(); } }, null);
                 });
             }
         }
+
+        public static Image LoadCover(string url)
+        {
+            try { return Image.FromStream(new MemoryStream(Net.GetBytes(url + (url.Contains("?") ? "&" : "?") + "w=720&h=400&resize=1"))); }
+            catch { return null; }
+        }
+
+        int Px(int v) { return (int)Math.Round(v * k); }
+        Point Unscale(Point p) { return new Point((int)(p.X / k), (int)(p.Y / k)); }
 
         protected override bool ShowWithoutActivation { get { return true; } }
 
@@ -486,77 +496,95 @@ namespace DontForgetFreeEpicGames
             base.OnFormClosed(e);
         }
 
-        static void Weave(Graphics g, int y, int width)
+        protected override void OnPaint(PaintEventArgs e) { Draw(e.Graphics, k, cover, hover); }
+
+        // Saves the card as a PNG (README screenshot and tests). Fonts are given in pixels so
+        // the picture does not depend on the screen it was made on.
+        public void SavePng(string path, Image img, float scale)
         {
-            using (var pen = new Pen(Wine, 1.6f))
-            using (var dot = new SolidBrush(Color.FromArgb(180, Cream)))
+            using (var bmp = new Bitmap((int)(W * scale), (int)(H * scale)))
             {
-                g.DrawLine(pen, 10, y, width - 10, y);
-                for (int x = 22; x < width - 16; x += 26)
-                {
-                    g.FillPolygon(dot, new[] { new Point(x, y - 3), new Point(x + 3, y), new Point(x, y + 3), new Point(x - 3, y) });
-                    g.DrawPolygon(pen, new[] { new Point(x, y - 6), new Point(x + 6, y), new Point(x, y + 6), new Point(x - 6, y) });
-                }
+                using (var g = Graphics.FromImage(bmp)) { g.Clear(Bg); Draw(g, scale, img, -1); }
+                bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
             }
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        void Draw(Graphics g, float scale, Image img, int hot)
         {
-            var g = e.Graphics;
+            g.ScaleTransform(scale, scale);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            using (var border = new Pen(Line)) g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
-            Weave(g, 8, Width);
-            Weave(g, Height - 8, Width);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
-            var imgRect = new Rectangle(Pad, 18, W - 2 * Pad, ImgH - 8);
-            if (cover != null)
+            using (var border = new Pen(Line, 1f / scale)) g.DrawRectangle(border, 0, 0, W - 1f / scale, H - 1f / scale);
+            Weave(g, 9);
+            Weave(g, H - 9);
+
+            var imgRect = new Rectangle(Pad, PadTop, W - 2 * Pad, ImgH);
+            if (img != null)
             {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                // cover-fit
-                float scale = Math.Max((float)imgRect.Width / cover.Width, (float)imgRect.Height / cover.Height);
-                var src = new RectangleF((cover.Width - imgRect.Width / scale) / 2, (cover.Height - imgRect.Height / scale) / 2, imgRect.Width / scale, imgRect.Height / scale);
-                g.DrawImage(cover, imgRect, src, GraphicsUnit.Pixel);
+                float f = Math.Max((float)imgRect.Width / img.Width, (float)imgRect.Height / img.Height);
+                var src = new RectangleF((img.Width - imgRect.Width / f) / 2, (img.Height - imgRect.Height / f) / 2, imgRect.Width / f, imgRect.Height / f);
+                g.DrawImage(img, imgRect, src, GraphicsUnit.Pixel);
             }
-            else using (var b = new SolidBrush(Color.FromArgb(60, Wine))) g.FillRectangle(b, imgRect);
+            else using (var b = new SolidBrush(Color.FromArgb(70, Wine))) g.FillRectangle(b, imgRect);
             using (var p = new Pen(Line)) g.DrawRectangle(p, imgRect);
 
-            // close button
-            using (var b = new SolidBrush(Color.FromArgb(hover == 0 ? 230 : 170, Bg))) g.FillEllipse(b, closeRect);
-            using (var p = new Pen(Cream, 1.8f))
+            var cr = CloseRect;
+            using (var b = new SolidBrush(Color.FromArgb(hot == 0 ? 240 : 190, Bg))) g.FillEllipse(b, cr);
+            using (var p = new Pen(Cream, 1.6f))
             {
-                g.DrawLine(p, closeRect.X + 8, closeRect.Y + 8, closeRect.Right - 8, closeRect.Bottom - 8);
-                g.DrawLine(p, closeRect.Right - 8, closeRect.Y + 8, closeRect.X + 8, closeRect.Bottom - 8);
+                g.DrawLine(p, cr.X + 6.5f, cr.Y + 6.5f, cr.Right - 6.5f, cr.Bottom - 6.5f);
+                g.DrawLine(p, cr.Right - 6.5f, cr.Y + 6.5f, cr.X + 6.5f, cr.Bottom - 6.5f);
             }
 
-            int y = 18 + ImgH + 4;
-            using (var f = new Font("Consolas", 9f))
-            using (var b = new SolidBrush(Muted)) g.DrawString(tag.ToUpperInvariant(), f, b, Pad - 2, y);
-            using (var f = new Font("Segoe UI Semibold", 15f))
-            using (var b = new SolidBrush(Cream))
-                g.DrawString(title, f, b, new RectangleF(Pad - 3, y + 18, W - 2 * Pad, 56), new StringFormat { Trimming = StringTrimming.EllipsisCharacter });
-            using (var f = new Font("Segoe UI", 10f))
-            using (var b = new SolidBrush(Muted)) g.DrawString(sub, f, b, Pad - 2, y + 76);
+            var one = new StringFormat(StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter, LineAlignment = StringAlignment.Center };
+            int y = PadTop + ImgH + Gap;
+            int tw = W - 2 * Pad;
+            using (var f = new Font("Consolas", 11f, GraphicsUnit.Pixel))
+            using (var b = new SolidBrush(Gold)) g.DrawString(tag.ToUpperInvariant(), f, b, new RectangleF(Pad, y, tw, TagH), one);
+            y += TagH;
+            using (var f = new Font("Segoe UI Semibold", 17f, GraphicsUnit.Pixel))
+            using (var b = new SolidBrush(Cream)) g.DrawString(title, f, b, new RectangleF(Pad, y, tw, TitleH), one);
+            y += TitleH;
+            using (var f = new Font("Segoe UI", 12.5f, GraphicsUnit.Pixel))
+            using (var b = new SolidBrush(Muted)) g.DrawString(sub, f, b, new RectangleF(Pad, y, tw, SubH), one);
 
-            DrawButton(g, primaryRect, primaryText, true, hover == 1);
-            if (secondaryText != null) DrawButton(g, secondaryRect, secondaryText, false, hover == 2);
+            DrawButton(g, PrimaryRect, primaryText, true, hot == 1);
+            if (secondaryText != null) DrawButton(g, SecondaryRect, secondaryText, false, hot == 2);
+            g.ResetTransform();
+        }
+
+        static void Weave(Graphics g, int y)
+        {
+            using (var pen = new Pen(Wine, 1.4f))
+            using (var dot = new SolidBrush(Color.FromArgb(190, Cream)))
+            {
+                g.DrawLine(pen, 8, y, W - 8, y);
+                for (int x = 20; x < W - 12; x += 22)
+                {
+                    g.FillPolygon(dot, new[] { new PointF(x, y - 2.5f), new PointF(x + 2.5f, y), new PointF(x, y + 2.5f), new PointF(x - 2.5f, y) });
+                    g.DrawPolygon(pen, new[] { new PointF(x, y - 5), new PointF(x + 5, y), new PointF(x, y + 5), new PointF(x - 5, y) });
+                }
+            }
         }
 
         static void DrawButton(Graphics g, Rectangle r, string text, bool filled, bool hot)
         {
             using (var path = new GraphicsPath())
             {
-                int d = 6;
+                int d = 8;
                 path.AddArc(r.X, r.Y, d, d, 180, 90); path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
                 path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
                 path.CloseFigure();
                 if (filled) using (var b = new SolidBrush(hot ? Color.FromArgb(214, 152, 60) : Gold)) g.FillPath(b, path);
                 else if (hot) using (var b = new SolidBrush(Color.FromArgb(40, Cream))) g.FillPath(b, path);
-                using (var p = new Pen(filled ? Gold : Cream, 1.4f)) g.DrawPath(p, path);
+                using (var p = new Pen(filled ? Gold : Cream, 1.2f)) g.DrawPath(p, path);
             }
-            using (var f = new Font("Segoe UI Semibold", 10.5f))
+            using (var f = new Font("Segoe UI Semibold", 13f, GraphicsUnit.Pixel))
             using (var b = new SolidBrush(filled ? Bg : Cream))
-                g.DrawString(text, f, b, r, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
+                g.DrawString(text, f, b, r, new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter });
         }
     }
 
@@ -627,8 +655,8 @@ namespace DontForgetFreeEpicGames
 
             if (firstRun)
                 Card(L.T("Installed", "Kuruldu"), L.T("I'm in the tray", "Tepsideyim"),
-                     L.T("I start with Windows and show you every free game. Right-click my 🎁 icon for options.",
-                         "Windows'la açılırım, her bedava oyunu sana gösteririm. Seçenekler için 🎁 simgeme sağ tıkla."),
+                     L.T("I start with Windows and show you every free game. Right-click my gift icon for options.",
+                         "Windows'la açılırım, her bedava oyunu sana gösteririm. Seçenekler için hediye simgeme sağ tıkla."),
                      null, L.T("OK", "Tamam"), null, 20, null, null);
             if (updated)
                 tray.ShowBalloonTip(5000, "Don't Forget to Take Free Epic Games",
@@ -733,9 +761,9 @@ namespace DontForgetFreeEpicGames
             string sub = g.EndUtc > DateTime.UtcNow
                 ? string.Format(L.T("Free until {0} · {1}", "{0}'e kadar bedava · {1}"), g.EndUtc.ToLocalTime().ToString("ddd HH:mm"), L.Remaining(g.EndUtc - DateTime.UtcNow))
                 : L.T("Free now", "Şu an bedava");
-            if (g.Claimed) sub = L.T("You already took this one ✓", "Bunu zaten aldın ✓");
+            if (g.Claimed) sub = L.T("You already took this one", "Bunu zaten aldın");
             Card(tag, g.Title, sub, g.ImageUrl,
-                L.T("Get it", "Hemen al"), g.Claimed ? null : L.T("I got it ✓", "Aldım ✓"), 0,
+                L.T("Get it", "Hemen al"), g.Claimed ? null : L.T("I got it", "Aldım"), 0,
                 delegate { OpenGame(g.Slug); },
                 delegate { MarkClaimed(g.Key); });
         }
@@ -858,9 +886,14 @@ namespace DontForgetFreeEpicGames
 
     static class Program
     {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool SetProcessDPIAware();
+
         [STAThread]
         static int Main(string[] args)
         {
+            // Draw at the real screen resolution instead of letting Windows blow up a blurry bitmap.
+            try { if (Environment.OSVersion.Version.Major >= 6) SetProcessDPIAware(); } catch { }
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
             // Console test modes: print, change nothing.
@@ -883,14 +916,22 @@ namespace DontForgetFreeEpicGames
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            if (args.Contains("--preview-card"))
+            if (args.Contains("--preview-card") || args.Contains("--render-card"))
             {
                 List<FreeOffer> cur, next;
                 EpicStore.GetFreeGames(out cur, out next);
                 var g = cur.First();
                 var c = new GameCard(L.T("Free game", "Bedava oyun"), g.Title,
                     string.Format(L.T("Free until {0} · {1}", "{0}'e kadar bedava · {1}"), g.EndUtc.ToLocalTime().ToString("ddd HH:mm"), L.Remaining(g.EndUtc - DateTime.UtcNow)),
-                    g.ImageUrl, L.T("Get it", "Hemen al"), L.T("I got it ✓", "Aldım ✓"), 0);
+                    g.ImageUrl, L.T("Get it", "Hemen al"), L.T("I got it", "Aldım"), 0);
+                if (args.Contains("--render-card"))
+                {
+                    int i = Array.IndexOf(args, "--render-card");
+                    string outPath = i + 1 < args.Length ? args[i + 1] : "card.png";
+                    c.SavePng(outPath, GameCard.LoadCover(g.ImageUrl), 2f);
+                    Console.WriteLine("saved " + outPath);
+                    return 0;
+                }
                 c.FormClosed += delegate { Application.Exit(); };
                 Application.Run(c);
                 return 0;
