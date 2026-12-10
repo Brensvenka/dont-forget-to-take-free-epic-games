@@ -103,6 +103,16 @@ foreach ($f in $found) {
     $target = $f.FullName
     # ZIPs unpack into name-main\name-main: remove the outer folder too.
     if ($f.Parent -and $f.Parent.Name -like 'dont-forget-to-take-free-epic-games*') { $target = $f.Parent.FullName }
+    # Never delete a git checkout (someone's working copy of the code): only remove
+    # the old Docker files inside it.
+    if (Test-Path (Join-Path $target '.git')) {
+        foreach ($old in 'docker-compose.yml', 'setup.cmd', 'uninstall.cmd', 'scripts', 'config') {
+            $p = Join-Path $target $old
+            if (Test-Path $p) { Quiet { Remove-Item $p -Recurse -Force } }
+        }
+        Done "removed old Docker files from git folder $target (folder kept)"
+        continue
+    }
     Quiet { Remove-Item $target -Recurse -Force }
     Done "deleted $target"
 }
