@@ -6,7 +6,7 @@ epic her hafta bedava oyun veriyor, ben de sürekli almayı unutuyordum. artık 
 
 ## ne yapıyor
 
-6 saatte bir (01:05, 07:05, 13:05 ve 19:05; yeni oyunlar 19:00'da çıkıyor) epic mağazasına bakıyor. haftanın yeni bedava oyunu varsa ödeme sayfasını hazırlayıp tarayıcımda açıyor. ben "sipariş ver"e basıyorum, bitti
+6 saatte bir (01:01, 07:01, 13:01 ve 19:01; yeni oyunlar 19:00'da çıkıyor) epic mağazasına bakıyor. haftanın yeni bedava oyunu varsa ödeme sayfasını hazırlayıp tarayıcımda açıyor. ben "sipariş ver"e basıyorum, bitti
 
 son tık hep benim. epic siparişleri bot korumasıyla koruyor, bu da onu aşmaya çalışmıyor
 
