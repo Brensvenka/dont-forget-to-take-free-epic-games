@@ -1,12 +1,16 @@
-# Secrets & runtime data — never commit
-config/*
-!config/config.example.json
-!config/.gitkeep
-*.env
-.env*
+# Build output
+app/dist/
+
+# Leftovers of the old Docker version (local only)
+config/
+scripts/
+docker-compose.yml
+setup.cmd
+uninstall.cmd
 
 # OS / editor
 Thumbs.db
 desktop.ini
 .DS_Store
 .vscode/
+_icon_preview.png

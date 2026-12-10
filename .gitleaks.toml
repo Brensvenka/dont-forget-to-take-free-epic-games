@@ -1,6 +1,2 @@
 [extend]
 useDefault = true
-
-[allowlist]
-description = "Template placeholders"
-paths = ['''config/config\.example\.json''']

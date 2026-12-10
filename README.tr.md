@@ -6,36 +6,43 @@ epic her hafta bedava oyun veriyor, ben de sürekli almayı unutuyordum. artık 
 
 ## ne yapıyor
 
-6 saatte bir (01:01, 07:01, 13:01 ve 19:01; yeni oyunlar 19:00'da çıkıyor), epic yavaşsa diye her birinden 30 dakika sonra bir deneme daha epic mağazasına bakıyor. haftanın yeni bedava oyunu varsa ödeme sayfasını hazırlayıp tarayıcımda açıyor. ben "sipariş ver"e basıyorum, bitti
+saatin yanındaki tepside duran minicik bir uygulama (100 kb'tan küçük). epic mağazasına yeni bedava oyun gelince oyunun sayfasını tarayıcında açıyor ve bildirim gösteriyor. sen **al**'a, sonra **sipariş ver**'e basıyorsun. bitti
 
-son tık hep benim. epic siparişleri bot korumasıyla koruyor, bu da onu aşmaya çalışmıyor
+19:01'de bakıyor (yeni oyunlar 19:00'da çıkıyor), epic yoğunsa diye 19:31'de bir daha, arada 6 saatte bir, bir de bilgisayarı her açtığında. her oyunu sadece bir kere açıyor
 
-asıl işi [claabs/epicgames-freegames-node](https://github.com/claabs/epicgames-freegames-node) yapıyor, bu repo onun etrafındaki kendi kurulumum
+hesap yok, şifre yok, docker yok, ayar yok. sadece epic'in herkese açık bedava oyun listesini okuyor, oyunu almak da senin tarayıcında kendi hesabınla oluyor
 
 ## kurulum
 
-1. bu repoyu indir (yeşil **code** butonu → **download zip**) ve klasöre çıkar
-2. telegram'da [@BotFather](https://t.me/BotFather)'a `/newbot` yaz, verdiği token'ı kopyala
-3. `setup.cmd`'ye çift tıkla. epic e-postanı ve bot token'ını soruyor, **başlat**'a basman için botu açıyor, sonra eksik ne varsa (wsl, docker desktop) kurup her şeyi başlatıyor. windows yeniden başlatma isterse, tekrar giriş yapınca kaldığı yerden devam ediyor
-4. epic giriş sayfası açılıyor. bir kere giriş yap
+1. **[DontForgetFreeEpicGames.exe](https://github.com/Brensvenka/dont-forget-to-take-free-epic-games/releases/latest/download/DontForgetFreeEpicGames.exe)**'yi indir
+2. çift tıkla
 
-bu kadar. kurulum sırasında windows yönetici izni soruyor, docker da ilk açılışta lisansını gösteriyor. o tıklar senin
+bu kadar. kendini `%LOCALAPPDATA%` içine kopyalıyor, windows'la birlikte açılıyor, indirdiğin dosyayı silebilirsin
 
-## bilmen gerekenler
+> windows "bilgisayarınız korundu" diyebilir, çünkü exe imzalı değil (imza sertifikası para tutuyor). **ek bilgi → yine de çalıştır**'a bas
 
-- **docker desktop açık olmalı.** docker yoksa kontrol de yok. setup onu açılışta pencere açmadan, tepside sessizce başlatacak şekilde ayarlıyor. sen sadece kapatma
-- **bilgisayarın günde bir kere açılmalı.** planlı saatlerde kapalıysa docker açılır açılmaz kontrol ediyor. yılbaşı döneminde oyunlar sadece 24 saat bedava, bilgisayarın hiç açılmadığı bir gün oyun kaçabilir
-- **tepsideki ⓘ simgesi** link izleyici. sağ tıklayıp logları görebilir, duraklatabilir ya da kapatabilirsin
-- **birkaç ayda bir epic'e tekrar giriş** yapman gerekiyor, kayıtlı oturumun süresi dolunca. giriş sayfası kendisi açılıyor
+## tepsideki simge
 
-## güncelleme
+🎁 simgesine sağ tıkla:
 
-yeni zip'i indir, bir yere çıkar, `setup.cmd`'ye çift tıkla. eski kurulumu buluyor, ayarlarını ve epic oturumunu taşımak için soruyor, eski konteyneri yenisiyle değiştiriyor. sonra eski klasörü silebilirsin
+- **check now**: şimdi kontrol et
+- **open free games page**: bedava oyunlar sayfasını aç
+- **pause / resume**: duraklat / devam
+- **exit**: kapat (sonraki açılışta yine başlar)
+- **uninstall**: kaldır (açılıştan çıkarır, dosyalarını siler)
 
-## kaldırma
+simgeye çift tıklayınca son oyunu tekrar açıyor
 
-`uninstall.cmd`'ye çift tıkla. izleyiciyi durduruyor, açılıştan kaldırıyor, konteyneri ve image'ı siliyor, ayarlarını ve epic oturumunu da silmek isteyip istemediğini soruyor. docker desktop ve wsl kurulu kalıyor (başka uygulamalar kullanıyor olabilir), istersen windows ayarlar → uygulamalar'dan kaldır
+## eski docker sürümü sende var mıydı?
 
-token'ın ve epic oturumun `config/` içinde kalıyor, repoya hiç girmiyor
+**[remove-old-docker-version.cmd](https://github.com/Brensvenka/dont-forget-to-take-free-epic-games/releases/latest/download/remove-old-docker-version.cmd)**'yi indir, çift tıkla. eski izleyiciyi, konteyneri, docker desktop'ı, onun wsl verisini, wsl'i (başka bir şey kullanmıyorsa) ve indirilen klasörleri siliyor
+
+## kendin derle
+
+uygulama tek bir c# dosyası. derleyici windows'la zaten geliyor:
+
+```
+app\build.cmd
+```
 
 <sub>kişisel kullanım içindir · epic games, epic games, inc. şirketinin ticari markasıdır · MIT</sub>

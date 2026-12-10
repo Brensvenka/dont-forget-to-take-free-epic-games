@@ -1,0 +1,60 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build exe with the C# compiler that ships with Windows
+        shell: cmd
+        run: app\build.cmd
+      - name: Smoke test against the live Epic feed
+        shell: pwsh
+        run: app\dist\DontForgetFreeEpicGames-cli.exe --dry-run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DontForgetFreeEpicGames
+          path: |
+            app/dist/DontForgetFreeEpicGames.exe
+            tools/remove-old-docker-version.cmd
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, secrets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: DontForgetFreeEpicGames
+          path: out
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -R out
+          exe=$(find out -name DontForgetFreeEpicGames.exe | head -1)
+          cleanup=$(find out -name remove-old-docker-version.cmd | head -1)
+          gh release create "$GITHUB_REF_NAME" "$exe" "$cleanup" \
+            --title "$GITHUB_REF_NAME" --generate-notes
