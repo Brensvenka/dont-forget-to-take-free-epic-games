@@ -27,8 +27,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Don't Forget to Take Free Epic Games")]
 [assembly: AssemblyProduct("Don't Forget to Take Free Epic Games")]
 [assembly: AssemblyDescription("Shows the weekly free Epic Games Store game and opens it for you to claim.")]
-[assembly: AssemblyVersion("2.2.0.0")]
-[assembly: AssemblyFileVersion("2.2.0.0")]
+[assembly: AssemblyVersion("2.2.1.0")]
+[assembly: AssemblyFileVersion("2.2.1.0")]
 
 namespace DontForgetFreeEpicGames
 {
@@ -37,8 +37,30 @@ namespace DontForgetFreeEpicGames
     // ------------------------------------------------------------------------------
     static class L
     {
-        public static readonly bool Tr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "tr";
+        // Windows "Country or region" (Settings > Time & language > Region), e.g. "TR".
+        // Many people run English Windows with Turkey as their location.
+        public static string Country
+        {
+            get
+            {
+                try
+                {
+                    using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\International\Geo"))
+                    {
+                        var v = k == null ? null : k.GetValue("Name") as string;
+                        if (!string.IsNullOrEmpty(v) && v.Length == 2) return v.ToUpperInvariant();
+                    }
+                }
+                catch { }
+                try { return RegionInfo.CurrentRegion.TwoLetterISORegionName; } catch { return "US"; }
+            }
+        }
+
+        // "tr" / "en" from the menu, otherwise Turkish if Windows is Turkish or the location is Turkey.
+        public static bool Tr = Store.Setting("lang", "") == "tr" || (Store.Setting("lang", "") == ""
+            && (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "tr" || Country == "TR"));
         public static string T(string en, string tr) { return Tr ? tr : en; }
+        public static CultureInfo Fmt { get { return Tr ? new CultureInfo("tr-TR") : CultureInfo.CurrentCulture; } }
 
         public static string Remaining(TimeSpan t)
         {
@@ -138,8 +160,7 @@ namespace DontForgetFreeEpicGames
 
         public static void GetFreeGames(out List<FreeOffer> current, out List<FreeOffer> upcoming)
         {
-            string country = "US";
-            try { country = RegionInfo.CurrentRegion.TwoLetterISORegionName; } catch { }
+            string country = L.Country;
             var root = Net.Json.DeserializeObject(Net.GetText(PromotionsUrl + "?locale=en-US&country=" + country + "&allowCountries=" + country));
             var now = DateTime.UtcNow;
             current = new List<FreeOffer>();
@@ -636,6 +657,15 @@ namespace DontForgetFreeEpicGames
             launcherItem.Checked = UseLauncher;
             launcherItem.Enabled = Install.LauncherInstalled;
             launcherItem.CheckedChanged += delegate { Store.SetSetting("launcher", launcherItem.Checked ? "1" : "0"); };
+            var langItem = new ToolStripMenuItem(L.T("Türkçe", "English"));
+            langItem.Click += delegate
+            {
+                Store.SetSetting("lang", L.Tr ? "en" : "tr");
+                // Menus are built once: restart to redraw them in the other language.
+                Process.Start(Install.Exe, "--updated-lang");
+                ExitApp();
+            };
+            menu.Items.Add(langItem);
             menu.Items.Add(pauseItem);
             pauseItem.Click += delegate { TogglePause(); };
             menu.Items.Add(new ToolStripSeparator());
@@ -717,7 +747,7 @@ namespace DontForgetFreeEpicGames
             nextItem.Visible = next.Count > 0;
             if (next.Count > 0)
                 nextItem.Text = Trim(string.Format(L.T("Next: {0} ({1})", "Sıradaki: {0} ({1})"),
-                    string.Join(", ", next.Select(g => g.Title)), next[0].EndUtc.ToLocalTime().ToString("ddd HH:mm")), 70);
+                    string.Join(", ", next.Select(g => g.Title)), next[0].EndUtc.ToLocalTime().ToString("ddd HH:mm", L.Fmt)), 70);
 
             var fresh = cur.Where(g => !seen.ContainsKey(g.Key)).ToList();
             foreach (var g in fresh)
@@ -759,7 +789,7 @@ namespace DontForgetFreeEpicGames
         void ShowGameCard(SeenGame g, string tag)
         {
             string sub = g.EndUtc > DateTime.UtcNow
-                ? string.Format(L.T("Free until {0} · {1}", "{0}'e kadar bedava · {1}"), g.EndUtc.ToLocalTime().ToString("ddd HH:mm"), L.Remaining(g.EndUtc - DateTime.UtcNow))
+                ? string.Format(L.T("Free until {0} · {1}", "{0}'e kadar bedava · {1}"), g.EndUtc.ToLocalTime().ToString("ddd HH:mm", L.Fmt), L.Remaining(g.EndUtc - DateTime.UtcNow))
                 : L.T("Free now", "Şu an bedava");
             if (g.Claimed) sub = L.T("You already took this one", "Bunu zaten aldın");
             Card(tag, g.Title, sub, g.ImageUrl,
@@ -895,6 +925,8 @@ namespace DontForgetFreeEpicGames
             // Draw at the real screen resolution instead of letting Windows blow up a blurry bitmap.
             try { if (Environment.OSVersion.Version.Major >= 6) SetProcessDPIAware(); } catch { }
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            if (args.Contains("--en")) L.Tr = false;
+            if (args.Contains("--tr")) L.Tr = true;
 
             // Console test modes: print, change nothing.
             if (args.Contains("--dry-run"))
@@ -903,7 +935,7 @@ namespace DontForgetFreeEpicGames
                 EpicStore.GetFreeGames(out cur, out next);
                 foreach (var g in cur) Console.WriteLine("NOW   " + g.Title + "  ends " + g.EndUtc.ToString("u") + "  " + g.WebUrl + "  img=" + (g.ImageUrl != null));
                 foreach (var g in next) Console.WriteLine("NEXT  " + g.Title + "  starts " + g.EndUtc.ToString("u"));
-                Console.WriteLine("launcher installed: " + Install.LauncherInstalled);
+                Console.WriteLine("launcher installed: " + Install.LauncherInstalled + ", country: " + L.Country + ", turkish: " + L.Tr);
                 return 0;
             }
             if (args.Contains("--check-update"))
@@ -922,7 +954,7 @@ namespace DontForgetFreeEpicGames
                 EpicStore.GetFreeGames(out cur, out next);
                 var g = cur.First();
                 var c = new GameCard(L.T("Free game", "Bedava oyun"), g.Title,
-                    string.Format(L.T("Free until {0} · {1}", "{0}'e kadar bedava · {1}"), g.EndUtc.ToLocalTime().ToString("ddd HH:mm"), L.Remaining(g.EndUtc - DateTime.UtcNow)),
+                    string.Format(L.T("Free until {0} · {1}", "{0}'e kadar bedava · {1}"), g.EndUtc.ToLocalTime().ToString("ddd HH:mm", L.Fmt), L.Remaining(g.EndUtc - DateTime.UtcNow)),
                     g.ImageUrl, L.T("Get it", "Hemen al"), L.T("I got it", "Aldım"), 0);
                 if (args.Contains("--render-card"))
                 {
@@ -963,7 +995,7 @@ namespace DontForgetFreeEpicGames
             using (var mutex = new Mutex(true, @"Local\DontForgetFreeEpicGames", out created))
             {
                 // After a self-update the old instance may still be closing: wait for it.
-                if (!created && !(args.Contains("--updated") && mutex.WaitOne(15000))) return 0;
+                if (!created && !((args.Contains("--updated") || args.Contains("--updated-lang")) && mutex.WaitOne(15000))) return 0;
                 Application.Run(new TrayApp(args.Contains("--first-run"), args.Contains("--updated")));
             }
             return 0;

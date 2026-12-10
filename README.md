@@ -25,7 +25,7 @@ when it checks:
 
 no account, no password, no docker, nothing to configure. it only reads epic's public free games list, and the claiming happens in your own launcher or browser with your own login
 
-it also updates itself: once a day it looks at this repo's latest release, checks the file's sha-256 against the one github publishes, and swaps itself in. menus are in turkish if windows is, english otherwise
+it also updates itself: once a day it looks at this repo's latest release, checks the file's sha-256 against the one github publishes, and swaps itself in. menus are in turkish if windows or your location (settings → time & language → region) is turkish, english otherwise. you can switch it from the menu
 
 ## install
 
@@ -44,6 +44,7 @@ double-click the gift icon to see the current free game. right-click it for:
 - **i got it**: stops the reminder for a game
 - **check now**
 - **open in epic games launcher**: on by default if the launcher is installed
+- **türkçe / english**: switches the language
 - **pause / resume**
 - **exit**: starts again at next sign-in
 - **uninstall**: removes it from startup and deletes its folder

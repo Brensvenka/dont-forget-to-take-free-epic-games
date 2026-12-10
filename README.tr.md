@@ -4,7 +4,7 @@
 
 epic her hafta bedava oyun veriyor, ben de sürekli almayı unutuyordum. artık bilgisayarım benim yerime hatırlıyor
 
-<p align="center"><img src="docs/card.png" width="320" alt="yeni bedava oyun çıkınca açılan kart"></p>
+<p align="center"><img src="docs/card.tr.png" width="320" alt="yeni bedava oyun çıkınca açılan kart"></p>
 
 ## ne yapıyor
 
@@ -25,7 +25,7 @@ ne zaman bakıyor:
 
 hesap yok, şifre yok, docker yok, ayar yok. sadece epic'in herkese açık bedava oyun listesini okuyor, oyunu almak da kendi launcher'ında ya da tarayıcında kendi hesabınla oluyor
 
-kendini de güncelliyor: günde bir kez bu reponun son sürümüne bakıyor, dosyanın sha-256 özetini github'ın yayınladığıyla karşılaştırıyor ve kendini değiştiriyor. windows türkçeyse menüler türkçe, değilse ingilizce
+kendini de güncelliyor: günde bir kez bu reponun son sürümüne bakıyor, dosyanın sha-256 özetini github'ın yayınladığıyla karşılaştırıyor ve kendini değiştiriyor. windows'un dili ya da konumun (ayarlar → saat ve dil → bölge) türkiye ise menüler türkçe, değilse ingilizce. menüden de değiştirebilirsin
 
 ## kurulum
 
@@ -44,6 +44,7 @@ bu kadar. kendini `%LOCALAPPDATA%\DontForgetFreeEpicGames` içine kopyalıyor, w
 - **aldım**: o oyunun hatırlatmasını durdurur
 - **şimdi kontrol et**
 - **epic games launcher'da aç**: launcher kuruluysa varsayılan olarak açık
+- **english / türkçe**: dili değiştirir
 - **duraklat / devam et**
 - **kapat**: sonraki açılışta yine başlar
 - **kaldır**: açılıştan çıkarır, klasörünü siler
