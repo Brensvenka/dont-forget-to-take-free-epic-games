@@ -6,7 +6,7 @@ epic gives away a free game every week and i kept forgetting to grab it. so now 
 
 ## what it does
 
-every 6 hours (01:01, 07:01, 13:01 and 19:01, istanbul time; new games drop at 19:00) it checks the epic store. if there's a new weekly free game, it prepares the checkout page and opens it in my browser. i press "place order", done
+every 6 hours (01:01, 07:01, 13:01 and 19:01, istanbul time; new games drop at 19:00), each with a retry 30 minutes later in case epic is slow it checks the epic store. if there's a new weekly free game, it prepares the checkout page and opens it in my browser. i press "place order", done
 
 the last click is always mine. epic protects orders with bot detection and this thing doesn't try to get around it
 
