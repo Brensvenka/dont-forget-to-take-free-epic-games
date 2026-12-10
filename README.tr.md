@@ -6,7 +6,7 @@ epic her hafta bedava oyun veriyor, ben de sürekli almayı unutuyordum. artık 
 
 ## ne yapıyor
 
-günde iki kere (18:05 ve 23:05) epic mağazasına bakıyor. haftanın yeni bedava oyunu varsa ödeme sayfasını hazırlayıp tarayıcımda açıyor. ben "sipariş ver"e basıyorum, bitti
+6 saatte bir (01:05, 07:05, 13:05 ve 19:05; yeni oyunlar 19:00'da çıkıyor) epic mağazasına bakıyor. haftanın yeni bedava oyunu varsa ödeme sayfasını hazırlayıp tarayıcımda açıyor. ben "sipariş ver"e basıyorum, bitti
 
 son tık hep benim. epic siparişleri bot korumasıyla koruyor, bu da onu aşmaya çalışmıyor
 
@@ -24,7 +24,7 @@ bu kadar. kurulum sırasında windows yönetici izni soruyor, docker da ilk aç�
 ## bilmen gerekenler
 
 - **docker desktop açık olmalı.** docker yoksa kontrol de yok. setup onu açılışta pencere açmadan, tepside sessizce başlatacak şekilde ayarlıyor. sen sadece kapatma
-- **bilgisayarın günde bir kere açılmalı.** 18:05 ve 23:05'te kapalıysa docker açılır açılmaz kontrol ediyor. yılbaşı döneminde oyunlar sadece 24 saat bedava, bilgisayarın hiç açılmadığı bir gün oyun kaçabilir
+- **bilgisayarın günde bir kere açılmalı.** planlı saatlerde kapalıysa docker açılır açılmaz kontrol ediyor. yılbaşı döneminde oyunlar sadece 24 saat bedava, bilgisayarın hiç açılmadığı bir gün oyun kaçabilir
 - **tepsideki ⓘ simgesi** link izleyici. sağ tıklayıp logları görebilir, duraklatabilir ya da kapatabilirsin
 - **birkaç ayda bir epic'e tekrar giriş** yapman gerekiyor, kayıtlı oturumun süresi dolunca. giriş sayfası kendisi açılıyor
 

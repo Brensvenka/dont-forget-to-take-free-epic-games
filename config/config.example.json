@@ -1,5 +1,5 @@
 {
-  "cronSchedule": "5 18,23 * * *",
+  "cronSchedule": "5 1,7,13,19 * * *",
   "searchStrategy": "weekly",
   "runOnStartup": true,
   "logLevel": "info",

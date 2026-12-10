@@ -6,7 +6,7 @@ epic gives away a free game every week and i kept forgetting to grab it. so now 
 
 ## what it does
 
-twice a day (18:05 and 23:05, istanbul time) it checks the epic store. if there's a new weekly free game, it prepares the checkout page and opens it in my browser. i press "place order", done
+every 6 hours (01:05, 07:05, 13:05 and 19:05, istanbul time; new games drop at 19:00) it checks the epic store. if there's a new weekly free game, it prepares the checkout page and opens it in my browser. i press "place order", done
 
 the last click is always mine. epic protects orders with bot detection and this thing doesn't try to get around it
 
@@ -24,7 +24,7 @@ that's it. windows will ask for admin permission while installing, and docker sh
 ## good to know
 
 - **docker desktop has to be running.** no docker, no checks. setup makes it start quietly in the tray when you sign in (no window pops up), so just don't quit it
-- **your computer has to be on** at some point each day. if it was off at 18:05 and 23:05, it checks as soon as docker starts. during the christmas giveaways a game is only free for 24 hours, so a fully skipped day can mean a missed game
+- **your computer has to be on** at some point each day. if it was off at the scheduled times, it checks as soon as docker starts. during the christmas giveaways a game is only free for 24 hours, so a fully skipped day can mean a missed game
 - **the ⓘ icon in the tray** is the link watcher. right-click it to show logs, pause it, or stop it
 - **you'll log in to epic again every few months**, when the saved session expires. the login page opens by itself
 
